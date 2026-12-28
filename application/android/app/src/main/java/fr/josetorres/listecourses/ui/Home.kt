@@ -1,0 +1,162 @@
+package fr.josetorres.listecourses.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
+import fr.josetorres.listecourses.Household
+import fr.josetorres.listecourses.Item
+import fr.josetorres.listecourses.MAX_NAME
+import fr.josetorres.listecourses.MainViewModel
+import fr.josetorres.listecourses.R
+import fr.josetorres.listecourses.ShoppingList
+import fr.josetorres.listecourses.day
+import fr.josetorres.listecourses.month
+import fr.josetorres.listecourses.plain
+
+@Composable
+fun HomeScreen(model: MainViewModel, household: Household, open: (String) -> Unit, go: (String) -> Unit) {
+    val lists = model.lists.orEmpty().filter { it.archivedAt == null }
+    var creating by rememberSaveable { mutableStateOf(false) }
+    Page(
+        model, household.name,
+        actions = {
+            IconAction(R.drawable.ic_history, "Historique") { go("history") }
+            Menu("Autres écrans", "Foyer" to { go("household") }, "Réglages" to { go("settings") })
+        },
+        button = {
+            // Material rend le texte muet pour les lecteurs d'écran : l'icône porte le nom
+            ExtendedFloatingActionButton(
+                { Text("Nouvelle liste") }, { Icon(painterResource(R.drawable.ic_add), "Nouvelle liste") }, { creating = true },
+                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            item { Notices(model) }
+            if (lists.isEmpty()) item {
+                Empty("Aucune liste en cours", "Créez-en une : tout le foyer la verra aussitôt.", Modifier.fillParentMaxHeight(0.7f))
+            }
+            items(lists, { it.id }) { ListCard(model, it, model.items[it.id].orEmpty()) { open(it.id) } }
+        }
+    }
+    if (creating) AskName("Nouvelle liste", "Créer", MAX_NAME, close = { creating = false }) { name ->
+        model.act { open(createList(name)) }
+    }
+}
+
+@Composable
+private fun ListCard(model: MainViewModel, list: ShoppingList, items: List<Item>, open: () -> Unit) {
+    val bought = items.count { it.bought }
+    Card(
+        open, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        colors = CardDefaults.cardColors(MaterialTheme.colorScheme.surfaceContainer),
+    ) {
+        Row(Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
+                Text(list.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (items.isEmpty()) "Vide" else "$bought sur ${items.size}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                )
+                if (items.isNotEmpty()) LinearProgressIndicator(
+                    { bought.toFloat() / items.size }, Modifier.fillMaxWidth().clearAndSetSemantics {},
+                    trackColor = MaterialTheme.colorScheme.outlineVariant, drawStopIndicator = {},
+                )
+            }
+            ListMenu(model, list, items)
+        }
+    }
+}
+
+/** Renommer, archiver ou supprimer. Une liste qui contient un achat ne se supprime pas (LIS-5). */
+@Composable
+fun ListMenu(model: MainViewModel, list: ShoppingList, items: List<Item>, done: () -> Unit = {}) {
+    var asking by rememberSaveable { mutableStateOf<String?>(null) }
+    val close = { asking = null }
+    val putAway = { done(); model.act { archive(list.id) } }
+    Menu(
+        "Actions sur ${list.name}",
+        "Renommer" to { asking = "rename" },
+        "Archiver" to { putAway(); Unit },
+        "Supprimer" to { asking = if (items.any { it.bought }) "keep" else "delete" },
+    )
+    when (asking) {
+        "rename" -> AskName("Renommer la liste", "Renommer", MAX_NAME, list.name, close) { name ->
+            model.act { renameList(list.id, name) }
+        }
+        "delete" -> Confirm("Supprimer « ${list.name} » ?", "Elle disparaîtra pour tout le foyer.", "Supprimer", close) {
+            done()
+            model.act { deleteList(list.id) }
+        }
+        "keep" -> Confirm(
+            "Archiver plutôt ?", "« ${list.name} » contient un achat : elle ne peut pas être supprimée, mais elle peut rejoindre l'historique.",
+            "Archiver", close,
+        ) { putAway() }
+    }
+}
+
+/** Les listes archivées, de la plus récente à la plus ancienne, par mois (HIS-2, HIS-4). */
+@Composable
+fun HistoryScreen(model: MainViewModel, back: () -> Unit, open: (String) -> Unit) {
+    var search by rememberSaveable { mutableStateOf("") }
+    val wanted = plain(search)
+    val all = model.lists.orEmpty().filter { it.archivedAt != null }.sortedByDescending { it.archivedAt }
+    val found = all.filter { list ->
+        wanted.isEmpty() || wanted in plain(list.name) || model.items[list.id].orEmpty().any { wanted in plain(it.name) }
+    }
+    Page(model, "Historique", back) { padding ->
+        Column(Modifier.padding(padding)) {
+            if (all.isEmpty()) return@Column Empty("Aucune liste archivée", "Une liste terminée puis archivée se retrouve ici.")
+            OutlinedTextField(
+                search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                placeholder = { Text("Liste ou article") }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+                trailingIcon = { if (search.isNotEmpty()) IconAction(R.drawable.ic_close, "Effacer la recherche") { search = "" } },
+                singleLine = true,
+            )
+            LazyColumn(Modifier.fillMaxSize()) {
+                if (found.isEmpty()) item { Empty("Aucun résultat", "Essayez un autre mot.") }
+                for ((month, lists) in found.groupBy { month(it.archivedAt!!) }) {
+                    item(month) { SectionTitle(month) }
+                    items(lists, { it.id }) { list ->
+                        val items = model.items[list.id].orEmpty()
+                        Column(Modifier.fillMaxWidth().clickable { open(list.id) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                            Text(list.name, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Archivée le ${day(list.archivedAt!!)} · ${items.count { it.bought }} sur ${items.size}",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

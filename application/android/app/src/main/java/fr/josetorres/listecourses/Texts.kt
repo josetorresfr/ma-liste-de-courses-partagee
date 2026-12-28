@@ -1,0 +1,51 @@
+package fr.josetorres.listecourses
+
+import java.security.MessageDigest
+import java.text.Normalizer
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val SPACES = Regex("""\s+""")
+private val MARKS = Regex("""\p{Mn}+""")
+private val NUMBER = Regex("""^\d{1,6}""")
+
+/** Sans accents ni majuscules, pour chercher et comparer. */
+fun plain(text: String): String {
+    val letters = text.lowercase().replace("œ", "oe").replace("æ", "ae")
+    return Normalizer.normalize(letters, Normalizer.Form.NFKD).replace(MARKS, "").trim().replace(SPACES, " ")
+}
+
+/** Un de plus (ART-3) : rien devient « 2 », « 2 L » devient « 3 L », « un peu » devient « un peu + 1 ». */
+fun oneMore(quantity: String?): String {
+    if (quantity.isNullOrBlank()) return "2"
+    val number = NUMBER.find(quantity)?.value ?: return "$quantity + 1".takeIf { it.length <= MAX_QUANTITY } ?: quantity
+    return quantity.replaceFirst(number, (number.toInt() + 1).toString()).take(MAX_QUANTITY)
+}
+
+fun sha256(text: String): String =
+    MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+private fun pattern(text: String) = DateTimeFormatter.ofPattern(text, Locale.FRENCH)
+private val HOUR = pattern("HH:mm")
+private val DAY = pattern("d MMMM")
+private val DAY_YEAR = pattern("d MMMM yyyy")
+private val MONTH = pattern("MMMM yyyy")
+
+/** « 14:32 » aujourd'hui, « 24 décembre à 14:32 » avant, avec l'année si ce n'est pas la nôtre. */
+fun moment(millis: Long, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): String {
+    val at = Instant.ofEpochMilli(millis).atZone(zone)
+    val hour = at.format(HOUR)
+    return if (at.toLocalDate() == today) hour else "${day(millis, today, zone)} à $hour"
+}
+
+fun day(millis: Long, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): String {
+    val date = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+    return date.format(if (date.year == today.year) DAY else DAY_YEAR)
+}
+
+fun month(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
+    YearMonth.from(Instant.ofEpochMilli(millis).atZone(zone)).format(MONTH).replaceFirstChar { it.titlecase(Locale.FRENCH) }
