@@ -13,6 +13,8 @@ COPY --from=deps /app/.venv ./.venv
 COPY application/server/alembic.ini ./
 COPY application/server/migrations ./migrations
 COPY application/server/listecourses ./listecourses
+# osmium lit les extraits OpenStreetMap avec cette bibliothèque
+RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 && rm -rf /var/lib/apt/lists/*
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 USER app
 EXPOSE 8000

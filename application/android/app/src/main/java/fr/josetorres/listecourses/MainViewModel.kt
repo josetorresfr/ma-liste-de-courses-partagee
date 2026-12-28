@@ -45,6 +45,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
+    var question by mutableStateOf<Question?>(null)
+        private set
+    var searching by mutableStateOf(emptySet<String>())
+        private set
+    var storeCount by mutableStateOf(0)
+        private set
+    var explaining by mutableStateOf(false)
+        private set
+    var locationWanted by mutableStateOf(app.here.wanted)
+        private set
+    var locationAllowed by mutableStateOf(app.here.allowed)
+        private set
     private var notices by mutableStateOf<List<Notice>>(emptyList())
 
     init {
@@ -59,6 +71,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         app.library.waiting.into { waiting = it }
         app.library.notices.into { notices = it }
         app.offline.into { offline = it }
+        app.places.question.into { question = it }
+        app.places.searching.into { searching = it }
+        app.places.count.into { storeCount = it }
     }
 
     private fun <T> Flow<T>.into(keep: (T) -> Unit) {
@@ -66,6 +81,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun act(action: suspend Library.() -> Unit) = app.act(action)
+
+    // Magasins
+
+    fun buy(item: Item) {
+        app.buy(item.id)
+        if (app.here.wanted && !app.here.allowed && !app.here.explained) explaining = true
+    }
+
+    fun explained() {
+        app.here.explained = true
+        explaining = false
+    }
+
+    /** La personne a répondu à la demande d'Android, ou revient des réglages du téléphone. */
+    fun locationAnswered() {
+        val before = locationAllowed
+        locationAllowed = app.here.allowed
+        if (locationAllowed && !before) app.place { catchUp() }
+    }
+
+    fun wantLocation(wanted: Boolean) {
+        app.here.wanted = wanted
+        locationWanted = wanted
+    }
+
+    fun reply(question: Question, shop: Shop?) = app.place { reply(question, shop) }
+
+    fun choose(items: List<Item>, shop: Shop?) = app.place { choose(items, shop) }
+
+    suspend fun suggestions(typed: String) = app.places.suggestions(typed)
 
     suspend fun live() = app.live()
 

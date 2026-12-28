@@ -1,4 +1,4 @@
-"""Les actions sur les listes et les articles, et les règles qui départagent deux téléphones (CNF-1 à CNF-6).
+"""Les actions sur les listes et les articles, et les règles qui départagent deux téléphones (CNF-1 à CNF-7).
 
 Le foyer est verrouillé pendant toute la demande : les opérations passent l'une après l'autre. Tout objet
 visé par une opération, même refusée, reçoit une nouvelle révision : le téléphone reçoit ainsi l'état réel
@@ -74,8 +74,29 @@ class SeenItem(Action):
     purchase: uuid.UUID | None = None
 
 
+class Shop(BaseModel):
+    """Un magasin : une enseigne ou un nom, et une commune (MAG-8)."""
+
+    model_config = ConfigDict(extra="ignore", from_attributes=True)
+    #: absent s'il a été saisi à la main
+    id: _optional(40) = None
+    brand: Annotated[str, StringConstraints(pattern=r"^Q\d{1,12}$")] | None = None
+    name: _text(80)
+    commune: _optional(80) = None
+    address: _optional(200) = None
+
+
+class PlaceItem(Action):
+    kind: Literal["item.store"]
+    #: l'achat concerné
+    purchase: uuid.UUID
+    #: absent : « Magasin non précisé »
+    store: Shop | None
+    manual: bool
+
+
 AnyAction = Annotated[
-    NameList | ChangeList | DeleteList | AddItem | EditItem | ChangeItem | SeenItem,
+    NameList | ChangeList | DeleteList | AddItem | EditItem | ChangeItem | SeenItem | PlaceItem,
     Field(discriminator="kind"),
 ]
 
@@ -105,9 +126,9 @@ def _on_list(db: Session, household: Household, user: User, action, at: datetime
                 return "OLDER"
             found.name, found.changed_at = action.name, at
         case "list.archive":
-            found.archived_at = found.archived_at or at
+            found.archived_at, found.archived_auto = found.archived_at or at, False
         case "list.reopen":
-            found.archived_at = None
+            found.archived_at, found.archived_auto = None, False
         case "list.delete":
             live = [Item.list_id == found.id, Item.deleted_at.is_(None)]
             if db.scalar(select(exists().where(*live, Item.purchase_id.is_not(None)))):
@@ -127,6 +148,41 @@ def _revive(db: Session, household: Household, id: uuid.UUID) -> None:
         parent.deleted_at, parent.revision = None, next_revision(db, household)
 
 
+def _settle(db: Session, household: Household, item: Item, finishing: bool, at: datetime) -> None:
+    """Classe la liste dont tout est acheté (LIS-4), la rouvre si un article est à acheter (LIS-8).
+
+    `finishing` : l'article était à acheter et ne l'est plus. Une liste réactivée à la main reste ouverte.
+    """
+    parent = db.get_one(ShoppingList, item.list_id)
+    if item.purchase_id is None and item.deleted_at is None:
+        if not parent.archived_auto:
+            return
+        parent.archived_at, parent.archived_auto = None, False
+    else:
+        if not finishing or parent.archived_at or parent.deleted_at:
+            return
+        db.flush()
+        live = [Item.list_id == parent.id, Item.deleted_at.is_(None)]
+        if db.scalar(select(exists().where(*live, Item.purchase_id.is_(None)))):
+            return
+        if not db.scalar(select(exists().where(*live))):
+            return  # Une liste vide n'est jamais classée
+        parent.archived_at, parent.archived_auto = at, True
+    parent.revision = next_revision(db, household)
+
+
+def _place(item: Item, shop: Shop | None, manual: bool, at: datetime | None) -> None:
+    for name in Shop.model_fields:
+        setattr(item, f"store_{name}", getattr(shop, name, None))
+    item.store_manual, item.store_at = manual, at
+
+
+def shop_of(item: Item) -> Shop | None:
+    if item.store_name is None:
+        return None
+    return Shop(**{name: getattr(item, f"store_{name}") for name in Shop.model_fields})
+
+
 def _on_item(db: Session, household: Household, user: User, action, at: datetime) -> str | None:
     item = db.get(Item, action.target)
     if action.kind == "item.add" and item is None:
@@ -140,10 +196,12 @@ def _on_item(db: Session, household: Household, user: User, action, at: datetime
         item.revision = next_revision(db, household)
         db.add(item)
         db.flush()
+        _settle(db, household, item, False, at)
         return None
     if item is None or item.household_id != household.id:
         return "NOT_FOUND"
     item.revision = next_revision(db, household)
+    finishing = False
     match action.kind:
         case "item.edit":
             if at < item.changed_at:
@@ -155,17 +213,29 @@ def _on_item(db: Session, household: Household, user: User, action, at: datetime
             if item.purchase_id and item.bought_at <= at:
                 return "ALREADY_BOUGHT"
             _revive(db, household, item.list_id)
+            finishing = item.purchase_id is None
             item.purchase_id, item.buyer_id, item.bought_at = action.id, user.id, at
+            _place(item, None, False, None)  # le magasin était celui de l'autre achat
             item.deleted_at = None  # l'achat l'emporte sur la suppression (CNF-2)
         case "item.unbuy":
             if item.purchase_id != action.purchase:
                 return "OTHER_PURCHASE"
             item.purchase_id = item.buyer_id = item.bought_at = None
+            _place(item, None, False, None)
+        case "item.store":
+            if item.purchase_id != action.purchase:
+                return "OTHER_PURCHASE"
+            # Un choix à la main l'emporte toujours ; entre deux choix, le plus récent (CNF-7)
+            if item.store_manual and (not action.manual or at < item.store_at):
+                return "OLDER"
+            _place(item, action.store, action.manual, at)
         case "item.delete":
             if item.purchase_id != action.purchase and item.purchase_id:
                 return "ALREADY_BOUGHT"
+            finishing = item.purchase_id is None and item.deleted_at is None
             item.deleted_at = at
         case "item.restore":
             item.deleted_at = None
             _revive(db, household, item.list_id)
+    _settle(db, household, item, finishing, at)
     return None

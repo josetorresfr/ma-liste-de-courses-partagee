@@ -75,6 +75,8 @@ class ShoppingList(Base):
     #: date du dernier changement de nom
     changed_at: Mapped[datetime]
     archived_at: Mapped[datetime | None]
+    #: classée parce que tout était acheté, et non par une personne (LIS-8)
+    archived_auto: Mapped[bool] = mapped_column(server_default="false")
     deleted_at: Mapped[datetime | None]
     revision: Mapped[int] = mapped_column(BigInteger)
 
@@ -98,6 +100,15 @@ class Item(Base):
     purchase_id: Mapped[uuid.UUID | None]
     buyer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     bought_at: Mapped[datetime | None]
+    #: le magasin de cet achat, recopié ici : l'historique reste exact s'il ferme (MAG-8)
+    store_id: Mapped[str | None]
+    store_brand: Mapped[str | None]
+    store_name: Mapped[str | None]
+    store_commune: Mapped[str | None]
+    store_address: Mapped[str | None]
+    #: choisi par une personne, et non reconnu par le téléphone (CNF-7)
+    store_manual: Mapped[bool] = mapped_column(server_default="false")
+    store_at: Mapped[datetime | None]
     revision: Mapped[int] = mapped_column(BigInteger)
 
 
@@ -113,6 +124,38 @@ class Operation(Base):
     #: vide si elle a été appliquée, sinon la raison
     code: Mapped[str | None]
     received_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Store(Base):
+    """Un magasin du répertoire, tiré d'OpenStreetMap. Remplacé en entier à chaque import."""
+
+    __tablename__ = "stores"
+    __table_args__ = (Index("stores_position", "lat", "lon"),)
+
+    #: « n123 » pour un point d'OpenStreetMap, « w123 » pour un bâtiment
+    id: Mapped[str] = mapped_column(primary_key=True)
+    brand: Mapped[str | None]
+    name: Mapped[str]
+    commune: Mapped[str | None]
+    address: Mapped[str | None]
+    lat: Mapped[float]
+    lon: Mapped[float]
+    radius: Mapped[int]
+
+
+class Directory(Base):
+    """Une ligne au plus : le dernier import, et le fichier préparé pour les téléphones."""
+
+    __tablename__ = "directory"
+
+    one: Mapped[bool] = mapped_column(primary_key=True, server_default="true")
+    #: réglages qui ont servi : un changement relance l'import
+    regions: Mapped[str]
+    #: empreinte du contenu : un répertoire inchangé n'est pas téléchargé à nouveau
+    version: Mapped[str]
+    count: Mapped[int]
+    content: Mapped[bytes]
+    imported_at: Mapped[datetime]
 
 
 class Epoch(Base):

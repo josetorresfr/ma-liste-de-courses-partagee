@@ -6,6 +6,7 @@ Se connecte comme le téléphone (code d'autorisation et PKCE), avec deux compte
 """
 
 import base64
+import gzip
 import hashlib
 import html
 import json
@@ -62,7 +63,8 @@ def call(method, url, body=None, token=None, form=None, opener=None):
         r = (opener or urllib.request.build_opener(NoRedirect)).open(request, timeout=30)
     except urllib.error.HTTPError as e:
         r = e
-    text = r.read().decode()
+    raw = r.read()
+    text = (gzip.decompress(raw) if r.headers.get("Content-Encoding") == "gzip" else raw).decode()
     is_json = "json" in (r.headers.get("Content-Type") or "")
     return r.status, json.loads(text) if is_json and text else text, r.headers
 
@@ -137,9 +139,19 @@ def lists(marie, paul, live):
         assert time.monotonic() - start < 3, "GEN-1"
     assert act(marie, "item.add", milk, list_id=shop, name="Lait") is None
     assert act(marie, "item.buy", milk) is None
+    purchase = marie("GET", "/changes")[1]["items"][0]["purchase_id"]
+    lidl = {"id": "w1", "brand": "Q151954", "name": "Lidl", "commune": "Livry-Gargan"}
+    assert act(marie, "item.store", milk, purchase=purchase, store=lidl, manual=False) is None
     assert act(paul, "item.buy", milk) == "ALREADY_BOUGHT"
     changes = paul("GET", "/changes")[1]
     assert changes["lists"][0]["name"] == "Marché" and changes["items"][0]["buyer_name"] == "Marie", changes
+    assert changes["items"][0]["store"] == lidl | {"address": None}, changes
+    assert changes["lists"][0]["archived_auto"], "tout est acheté : la liste est classée (LIS-4)"
+    assert act(paul, "item.add", str(uuid.uuid4()), list_id=shop, name="Pain") is None
+    assert marie("GET", "/changes")[1]["lists"][0]["archived_at"] is None, "LIS-8"
+    # 404 tant que le worker n'a pas fini son premier import
+    status, answer = paul("GET", "/stores/directory")
+    assert status in (200, 404), answer
 
 
 def person(name):
@@ -181,7 +193,7 @@ def main():
         assert status == 200 and [m["first_name"] for m in household["members"]] == ["Marie", "Paul"], household
         print("  connexion PKCE, foyer et invitation : ok")
         lists(marie, paul, live)
-        print("  liste partagée, flux en direct à travers nginx, un seul achat retenu : ok")
+        print("  liste partagée, flux en direct à travers nginx, un seul achat retenu, avec son magasin, liste classée : ok")
         assert paul("DELETE", "/me")[0] == 204
         assert marie("DELETE", "/me")[0] == 204
         for username, *_ in accounts:

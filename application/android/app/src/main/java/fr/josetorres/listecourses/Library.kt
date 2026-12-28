@@ -40,7 +40,7 @@ private const val BATCH = 100
  *
  * La base contient ce que dit le serveur, plus les actions en attente, rejouées par [apply] après chaque réception.
  */
-class Library(private val store: Store, private val now: () -> Long = System::currentTimeMillis) {
+class Library(val store: Store, private val now: () -> Long = System::currentTimeMillis) {
     private val dao = store.dao()
     val lists = dao.lists()
     val items = dao.items()
@@ -54,7 +54,7 @@ class Library(private val store: Store, private val now: () -> Long = System::cu
 
     suspend fun renameList(id: String, name: String) = act("list.rename", id) { put("name", name.trim()) }
 
-    suspend fun archive(id: String) = act("list.archive", id)
+    suspend fun archive(id: String): String = act("list.archive", id)
 
     suspend fun reopen(id: String) = act("list.reopen", id)
 
@@ -69,9 +69,21 @@ class Library(private val store: Store, private val now: () -> Long = System::cu
     suspend fun edit(id: String, name: String, quantity: String?, note: String?) =
         act("item.edit", id) { content(name, quantity, note) }
 
-    suspend fun buy(id: String) = act("item.buy", id)
+    /** Renvoie le numéro de l'achat. */
+    suspend fun buy(id: String): String = act("item.buy", id)
 
-    suspend fun unbuy(item: Item) = act("item.unbuy", item.id) { put("purchase", item.purchaseId) }
+    suspend fun unbuy(item: Item) {
+        act("item.unbuy", item.id) { put("purchase", item.purchaseId) }
+        item.purchaseId?.let { dao.forgetPosition(it) } // ART-5
+    }
+
+    /** Le magasin d'un achat, reconnu ou choisi à la main. Sans effet si l'achat a été annulé entre-temps. */
+    suspend fun place(itemId: String, purchase: String, shop: Shop?, manual: Boolean) = store.withTransaction {
+        dao.forgetPosition(purchase)
+        if (dao.item(itemId)?.purchaseId == purchase) act("item.store", itemId) {
+            put("purchase", purchase).put("store", shop?.json() ?: JSONObject.NULL).put("manual", manual)
+        }
+    }
 
     suspend fun delete(item: Item) = act("item.delete", item.id) { put("purchase", item.purchaseId ?: JSONObject.NULL) }
 
@@ -85,13 +97,14 @@ class Library(private val store: Store, private val now: () -> Long = System::cu
         .put("quantity", quantity?.trim()?.ifEmpty { null } ?: JSONObject.NULL)
         .put("note", note?.trim()?.ifEmpty { null } ?: JSONObject.NULL)
 
-    private suspend fun act(kind: String, target: String, more: JSONObject.() -> Unit = {}) {
+    private suspend fun act(kind: String, target: String, more: JSONObject.() -> Unit = {}): String {
         val body = JSONObject().put("id", newId()).put("kind", kind).put("target", target)
             .put("at", Instant.ofEpochMilli(now()).toString()).apply(more)
         store.withTransaction {
             apply(body)
             dao.add(Waiting(id = body.getString("id"), body = body.toString()))
         }
+        return body.getString("id")
     }
 
     /** L'effet d'une action sur ce téléphone, avec les règles du serveur (operations.py). */
@@ -103,14 +116,15 @@ class Library(private val store: Store, private val now: () -> Long = System::cu
             "item.add" -> if (dao.item(target) == null) {
                 revive(op.getString("list_id"))
                 dao.put(Item(target, op.getString("list_id"), op.getString("name"), op.text("quantity"), op.text("note"), at))
+                settle(op.getString("list_id"), false, at)
             }
             "list.rename", "list.archive", "list.reopen", "list.delete" -> {
                 val list = dao.list(target) ?: return
                 dao.put(
                     when (kind) {
                         "list.rename" -> list.copy(name = op.getString("name"))
-                        "list.archive" -> list.copy(archivedAt = list.archivedAt ?: at)
-                        "list.reopen" -> list.copy(archivedAt = null)
+                        "list.archive" -> list.copy(archivedAt = list.archivedAt ?: at, archivedAuto = false)
+                        "list.reopen" -> list.copy(archivedAt = null, archivedAuto = false)
                         else -> list.copy(deletedAt = at)
                     },
                 )
@@ -118,18 +132,29 @@ class Library(private val store: Store, private val now: () -> Long = System::cu
             else -> {
                 val item = dao.item(target) ?: return
                 val seen = op.text("purchase")
+                // Un achat déjà connu est rejoué : la liste reçue entre-temps n'est peut-être plus classée
+                val finishing = when (kind) {
+                    "item.buy" -> !item.bought || item.purchaseId == op.getString("id")
+                    "item.delete" -> !item.bought && item.deletedAt == null
+                    else -> false
+                }
                 dao.put(
                     when (kind) {
                         "item.edit" -> item.copy(name = op.getString("name"), quantity = op.text("quantity"), note = op.text("note"))
                         "item.buy" -> {
-                            if (item.boughtAt != null && item.boughtAt <= at) return
+                            if (item.purchaseId != op.getString("id") && item.boughtAt != null && item.boughtAt <= at) return
                             revive(item.listId)
                             val me = me()
-                            item.copy(purchaseId = op.getString("id"), boughtAt = at, buyerId = me?.id, buyerName = me?.name, deletedAt = null)
+                            item.copy(purchaseId = op.getString("id"), boughtAt = at, buyerId = me?.id, buyerName = me?.name, deletedAt = null, store = null, storeManual = false)
                         }
                         "item.unbuy" -> {
                             if (item.purchaseId != seen) return
-                            item.copy(purchaseId = null, boughtAt = null, buyerId = null, buyerName = null)
+                            item.copy(purchaseId = null, boughtAt = null, buyerId = null, buyerName = null, store = null, storeManual = false)
+                        }
+                        "item.store" -> {
+                            val manual = op.getBoolean("manual")
+                            if (item.purchaseId != seen || (item.storeManual && !manual)) return
+                            item.copy(store = op.optJSONObject("store")?.let(::shopOf), storeManual = manual)
                         }
                         "item.delete" -> {
                             if (item.bought && item.purchaseId != seen) return
@@ -142,7 +167,19 @@ class Library(private val store: Store, private val now: () -> Long = System::cu
                         else -> return
                     },
                 )
+                settle(item.listId, finishing, at)
             }
+        }
+    }
+
+    /** Classe la liste dont tout est acheté (LIS-4), et la rouvre si un article est de nouveau à acheter (LIS-8). */
+    private suspend fun settle(listId: String, finishing: Boolean, at: Long) {
+        val list = dao.list(listId) ?: return
+        val items = dao.itemsOf(listId)
+        if (items.any { !it.bought }) {
+            if (list.archivedAuto) dao.put(list.copy(archivedAt = null, archivedAuto = false))
+        } else if (finishing && items.isNotEmpty() && list.archivedAt == null && list.deletedAt == null) {
+            dao.put(list.copy(archivedAt = at, archivedAuto = true))
         }
     }
 
@@ -165,6 +202,7 @@ class Library(private val store: Store, private val now: () -> Long = System::cu
         dao.clearWaiting()
         dao.clearNotices()
         dao.clearFacts()
+        dao.forgetPositions(Long.MAX_VALUE)
     }
 
     private suspend fun clearContent() {
@@ -247,11 +285,20 @@ private fun time(text: String) = Instant.parse(text).toEpochMilli()
 
 private fun JSONObject.time(name: String) = text(name)?.let(::time)
 
-private fun listOf(json: JSONObject) =
-    ShoppingList(json.getString("id"), json.getString("name"), json.time("created_at")!!, json.time("archived_at"), json.time("deleted_at"))
+private fun listOf(json: JSONObject) = ShoppingList(
+    json.getString("id"), json.getString("name"), json.time("created_at")!!, json.time("archived_at"), json.time("deleted_at"),
+    json.optBoolean("archived_auto"),
+)
 
 private fun itemOf(json: JSONObject) = Item(
     json.getString("id"), json.getString("list_id"), json.getString("name"), json.text("quantity"), json.text("note"),
     json.time("created_at")!!, json.time("deleted_at"),
     json.text("purchase_id"), json.time("bought_at"), json.text("buyer_id"), json.text("buyer_name"),
+    json.optJSONObject("store")?.let(::shopOf), json.optBoolean("store_manual"),
 )
+
+fun shopOf(json: JSONObject) =
+    Shop(json.text("id"), json.text("brand"), json.getString("name"), json.text("commune"), json.text("address"))
+
+fun Shop.json(): JSONObject = JSONObject().put("name", name).put("id", id ?: JSONObject.NULL).put("brand", brand ?: JSONObject.NULL)
+    .put("commune", commune ?: JSONObject.NULL).put("address", address ?: JSONObject.NULL)

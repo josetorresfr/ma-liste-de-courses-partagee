@@ -30,6 +30,9 @@ class App : Application() {
     val account by lazy { Account(this) }
     val library by lazy { Library(Room.databaseBuilder(this, Store::class.java, "courses.db").build()) }
 
+    val here by lazy { Here(this) }
+    val places by lazy { Places(library, library.store, here::fix, { here.wanted && here.allowed }) }
+
     /** Survit aux écrans : une action commencée va jusqu'au bout. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -61,6 +64,21 @@ class App : Application() {
         trySynchronise()
     }
 
+    /** L'achat est enregistré et affiché tout de suite ; son magasin suit quand il est connu (MAG-2). */
+    fun buy(itemId: String) = act {
+        val purchase = buy(itemId)
+        scope.launch { sending { places.bought(itemId, purchase) } }
+    }
+
+    /** Une action sur les magasins, envoyée ensuite. */
+    fun place(action: suspend Places.() -> Unit) = scope.launch { sending { places.action() } }
+
+    private suspend fun sending(action: suspend () -> Unit) {
+        action()
+        SyncWorker.start(this)
+        trySynchronise()
+    }
+
     suspend fun trySynchronise() {
         try {
             synchronise()
@@ -78,12 +96,24 @@ class App : Application() {
             account.load()
             if (account.session.value == null) return@withLock
             try {
-                library.synchronise(Api(account::token))
+                val api = Api(account::token)
+                library.synchronise(api)
                 offline.value = false
+                // À part : un long téléchargement ne doit pas retarder les listes
+                scope.launch { refreshStores(api) }
             } catch (e: IOException) {
                 offline.value = true
                 throw e
             }
+        }
+    }
+
+    private suspend fun refreshStores(api: Api) {
+        try {
+            if (places.refresh(api, api::directory)) trySynchronise()
+        } catch (_: IOException) {
+        } catch (_: ApiError) {
+        } catch (_: SignedOut) {
         }
     }
 

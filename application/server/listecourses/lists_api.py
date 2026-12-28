@@ -57,6 +57,7 @@ class ListOut(BaseModel):
     name: str
     created_at: datetime
     archived_at: datetime | None
+    archived_auto: bool
     deleted_at: datetime | None
 
 
@@ -73,6 +74,8 @@ class ItemOut(BaseModel):
     buyer_id: uuid.UUID | None
     #: absent quand l'acheteur a supprimé son compte
     buyer_name: str | None
+    store: operations.Shop | None
+    store_manual: bool
 
 
 class ChangesOut(BaseModel):
@@ -135,8 +138,9 @@ def get_changes(
         lists=[ListOut.model_validate(row) for row in page if isinstance(row, ShoppingList)],
         items=[
             ItemOut(
-                **{name: getattr(row, name) for name in ItemOut.model_fields if name != "buyer_name"},
+                **{n: getattr(row, n) for n in ItemOut.model_fields if n not in ("buyer_name", "store")},
                 buyer_name=names.get(row.buyer_id),
+                store=operations.shop_of(row),
             )
             for row in page
             if isinstance(row, Item)

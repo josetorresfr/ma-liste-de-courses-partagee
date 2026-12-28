@@ -20,6 +20,10 @@ class Settings(BaseSettings):
     account_client_secret: SecretStr
     #: à couper une fois le foyer créé : seules les personnes invitées peuvent alors entrer
     allow_new_households: bool = True
+    #: régions de Geofabrik, séparées par des virgules : leurs magasins sont copiés sur les téléphones (REC-2)
+    store_regions: str = "ile-de-france"
+    #: régions cherchées seulement sur ce serveur, quand un téléphone est ailleurs (REC-3)
+    store_regions_online: str = ""
 
 
 @lru_cache

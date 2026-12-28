@@ -61,6 +61,22 @@ class Api(private val token: suspend (refused: Boolean) -> String) : Remote {
         }
     }
 
+    /** Le répertoire des magasins et sa version, ou rien si le téléphone a déjà [known]. */
+    suspend fun directory(known: String?): Pair<String, String>? = withContext(Dispatchers.IO) {
+        renewing { token ->
+            val connection = open("/stores/directory", token) // Android décompresse de lui-même
+            try {
+                if (known != null) connection.setRequestProperty("If-None-Match", known)
+                if (connection.responseCode == HttpURLConnection.HTTP_NOT_MODIFIED) return@renewing null
+                connection.check()
+                val text = connection.inputStream.use { it.readBytes().decodeToString() }
+                (connection.getHeaderField("ETag") ?: throw IOException("no version")) to text
+            } finally {
+                connection.disconnect()
+            }
+        }
+    }
+
     /** Appelle [changed] à chaque annonce du serveur, jusqu'à la fin du flux. */
     suspend fun listen(changed: suspend () -> Unit) = coroutineScope {
         val opened = CompletableDeferred<HttpURLConnection>()

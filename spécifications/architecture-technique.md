@@ -42,6 +42,7 @@ flowchart LR
 | Mise à jour en direct | Server-Sent Events (SSE) | Un simple flux HTTP suffit, car seul le serveur a quelque chose à annoncer | WebSocket : double sens inutile ; interrogation répétée : batterie |
 | Position | Service de localisation de Google Play | Combine GPS, Wi-Fi et réseau, utile à l’intérieur ; Google Play est déjà requis par FCM | GPS seul : lent et peu fiable en magasin |
 | Magasins | Extrait OpenStreetMap de Geofabrik | Conservation et usage hors ligne permis ; les trois enseignes citées y sont | Google Places : conservation interdite ; Overpass : non prévu pour une application |
+| Dictée d’un article | Reconnaissance vocale d’Android (`SpeechRecognizer`), sur le téléphone si le français y est installé | Gratuite ; détecte elle-même la fin de la phrase | Service vocal sur le serveur : coût et complexité inutiles |
 | Diffusion | APK signé, hors Play Store | Chaîne de publication existante | Google Play : exclu de la version 1 |
 
 ## Ce qui est repris de SaveForDidine
@@ -90,14 +91,14 @@ Le site React et oauth2-proxy (aucune version web), la recherche par assistant I
 | `households` | Nom, révision, administrateur |
 | `members` | Utilisateur et foyer ; **unicité sur l’utilisateur** (FOY-3) |
 | `invitations` | Empreinte du code, expiration à 7 jours, date d’utilisation |
-| `lists` | Nom, auteur, création, archivage, suppression, révision |
+| `lists` | Nom, auteur, création, archivage (automatique ou non), suppression, révision |
 | `items` | Nom, quantité, note, auteur, état, révision ; achat : opération d’origine, acheteur, date, magasin, origine du magasin |
 | `operations` | Identifiants déjà traités et leur résultat, pour ne rien appliquer deux fois |
 | `epoch` | Un numéro qui change après une restauration, pour que les téléphones repartent de zéro |
 | `devices` | Jeton FCM par téléphone |
 | `notices` | Notifications à envoyer et regroupements en cours |
-| `brands` | Enseigne et identifiant commun (`brand:wikidata`) |
-| `stores` | Enseigne, nom, commune, adresse, position, identifiant OpenStreetMap |
+| `stores` | Enseigne (`brand:wikidata`), nom, commune, adresse, position, rayon du bâtiment, identifiant OpenStreetMap |
+| `directory` | Dernier import : date, régions, et le fichier compressé des téléphones |
 
 - Le téléphone a les mêmes listes, articles et magasins, plus deux tables locales : les **opérations en attente** et les **positions d’achat**.
 - L’article garde une copie de l’enseigne et de la commune (« Lidl », « Livry-Gargan »). L’historique reste donc exact si le magasin ferme ou disparaît d’OpenStreetMap.
@@ -141,6 +142,8 @@ Le flux se ferme à l’expiration du jeton (5 minutes) et se rouvre avec un nou
 | CNF-6 | Un achat est accepté dans une liste archivée |
 | CNF-7 | Un choix manuel l’emporte sur une reconnaissance automatique ; entre deux choix manuels, le plus récent |
 
+Une liste est classée au moment où son dernier article à acheter est acheté ou supprimé, s’il reste au moins un achat (LIS-4). Un article de nouveau à acheter la rouvre, mais seulement si elle a été classée automatiquement (LIS-8). Une liste réactivée à la main reste ouverte jusqu’au prochain achat qui la termine. Le téléphone applique les mêmes règles sans attendre le serveur.
+
 Annuler un achat désigne l’opération d’achat visée. Une annulation envoyée en retard n’efface donc jamais l’achat d’un autre membre. Si le serveur refuse la suppression d’une liste qui contient un achat fait ailleurs (LIS-5), le téléphone la fait réapparaître et l’explique.
 
 ## Reconnaissance du magasin
@@ -150,10 +153,14 @@ Annuler un achat désigne l’opération d’achat visée. Une annulation envoy�
 1. Le `worker` télécharge l’extrait régional de Geofabrik : 342 Mo pour l’Île-de-France au 28 décembre 2026. La France entière pèse 5,1 Go, d’où le choix d’une ou plusieurs régions par `STORE_REGIONS`.
 2. `osmium` garde les commerces utiles aux courses et les limites communales.
 3. `shapely` détermine la commune de chaque magasin (REC-5).
-4. Les tables sont remplacées en une transaction. Un import vide ou anormalement réduit est refusé, et l’ancien répertoire reste en service.
+4. Les tables sont remplacées en une transaction. Un import vide, ou qui perd plus de 30 % des magasins, est refusé : l’ancien répertoire reste en service.
 5. Un fichier compressé et numéroté est préparé pour les téléphones.
 
-Le téléphone télécharge ce fichier en arrière-plan et le remplace quand la version change. La « zone habituelle » de REC-2 est donc la région configurée. Taille du fichier et mémoire nécessaire à l’import seront mesurées au lot 4.
+Le téléphone télécharge ce fichier en arrière-plan et le remplace quand la version change. La « zone habituelle » de REC-2 est donc la région configurée. `STORE_REGIONS_ONLINE` ajoute des régions cherchées seulement sur le serveur (REC-3).
+
+Mesuré le 28 décembre 2026 pour l’Île-de-France : 8 403 magasins, un fichier de 208 Ko, et un import de 28 secondes qui prend 2 Go de mémoire. Il tourne dans un processus à part, qui rend cette mémoire à la fin, et le conteneur est limité à 3 Go.
+
+Seuls les commerces de courses courantes sont importés : supermarchés, supérettes, primeurs, surgelés, magasins bio. Les boulangeries et les boucheries se saisissent à la main : il y en a près de presque chaque supermarché, et la question « Dans quel magasin êtes-vous ? » reviendrait sans cesse. Avec ce choix, environ un tiers des magasins d’enseigne n’ont aucun voisin à moins de 150 mètres ; ailleurs, la question se pose.
 
 ### Au moment de l’achat
 
@@ -175,9 +182,10 @@ flowchart TD
 ```
 
 - L’achat est déjà enregistré quand ce parcours commence. Le magasin part ensuite dans une opération séparée (MAG-2).
-- La recherche se fait dans la base du téléphone : un rectangle indexé, puis la distance exacte.
+- La recherche se fait dans la base du téléphone : un rectangle indexé, puis la distance exacte, comptée depuis les murs du bâtiment.
 - Une position dont la marge d’erreur dépasse 100 mètres est traitée comme imprécise. Ce seuil est à régler en magasin.
 - **La position reste dans une table locale**, effacée dès que le magasin est connu ou après 30 jours (GEN-7). Le serveur ne la conserve ni ne la journalise. Seul le cas « hors région » la lui transmet, dans le corps de la requête.
+- « Hors région » veut dire : aucun magasin du répertoire à moins de 5 km.
 - Les logos sont des images de l’application, rangées par identifiant d’enseigne. En ajouter un demande une nouvelle version ; d’ici là, l’initiale s’affiche (MAG-9).
 
 ## Notifications
@@ -238,7 +246,7 @@ Toutes les routes commencent par `/api/v1` et exigent un jeton, sauf mention con
 - Secrets dans `.env`, dont la clé de compte de service Firebase. Clé de signature de l’APK hors du dépôt.
 - Journaux sans jeton, nom d’article ni position.
 - Aucune sauvegarde de l’application vers Google (`allowBackup="false"`).
-- Autorisations Android : réseau, notifications, position précise pendant l’utilisation. Aucune localisation en arrière-plan (GEN-8).
+- Autorisations Android : réseau, notifications, position précise pendant l’utilisation, microphone pendant la dictée. Selon le téléphone, le son dicté peut être traité par le service vocal de Google. Aucune localisation en arrière-plan (GEN-8).
 
 ## Déploiement
 
@@ -278,16 +286,16 @@ Versions de départ, celles de SaveForDidine : Python 3.14, FastAPI 0.168, SQLAl
 
 ## Lots de réalisation
 
-Au 28 décembre 2026, les lots 1 et 2 sont réalisés, ainsi que l’historique sans les magasins (lot 5). Seule la partie serveur du lot 1 est déployée. Chaque lot se termine par une version utilisable. Les numéros de recette renvoient aux spécifications.
+Au 28 décembre 2026, les lots 1, 2, 4 et 5 sont réalisés. Le serveur en service les couvre. Chaque lot se termine par une version utilisable. Les numéros de recette renvoient aux spécifications.
 
 | Lot | Contenu | Recette |
 | --- | --- | --- |
 | 1. Socle | Copie et renommage, serveur, comptes, foyer, invitations | 1 |
-| 2. Listes | Listes, articles, opérations, hors ligne, flux en direct | 6 et 7, hors notifications |
+| 2. Listes | Listes, articles, dictée, opérations, hors ligne, flux en direct | 6, 7, 15 et 17, hors notifications |
 | 3. Notifications | FCM, regroupement, préférences | 2 à 5, 8 |
 | 4. Magasins | Import, position, logos, correction à la main | 9 à 12 |
-| 5. Historique | Archivage, recherche, filtres | 13, 14 |
-| 6. Mise en service | APK signé, sauvegarde restaurée une fois, essai en magasin | Les 14 scénarios |
+| 5. Historique | Archivage, classement automatique, recherche, filtres | 13, 14, 16 |
+| 6. Mise en service | APK signé, sauvegarde restaurée une fois, essai en magasin | Les 17 scénarios |
 
 Les règles CNF, le regroupement des notifications et le choix du magasin ont des tests automatiques. La précision du GPS ne se vérifie qu’en magasin.
 

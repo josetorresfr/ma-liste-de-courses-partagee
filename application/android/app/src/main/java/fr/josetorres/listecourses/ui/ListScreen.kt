@@ -1,5 +1,7 @@
 package fr.josetorres.listecourses.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,23 +12,27 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +43,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
@@ -63,6 +72,8 @@ fun ListScreen(model: MainViewModel, list: ShoppingList, back: () -> Unit) {
     val names = toBuy.groupingBy { plain(it.name) }.eachCount()
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var same by rememberSaveable { mutableStateOf<String?>(null) }
+    var store by rememberSaveable { mutableStateOf<String?>(null) }
+    var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
@@ -79,24 +90,44 @@ fun ListScreen(model: MainViewModel, list: ShoppingList, back: () -> Unit) {
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             val answer = withTimeoutOrNull(5_000) { // ART-6
-                snackbar.showSnackbar("« ${item.name} » supprimé", "Rétablir", duration = androidx.compose.material3.SnackbarDuration.Indefinite)
+                snackbar.showSnackbar("« ${item.name} » supprimé", "Rétablir", duration = SnackbarDuration.Indefinite)
             }
             if (answer == SnackbarResult.ActionPerformed) model.act { restore(item.id) }
         }
     }
 
+    fun say(text: String) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(text)
+        }
+    }
+
+    // La liste vient d'être classée sous nos yeux, par notre achat ou par celui d'un autre (HIS-6)
+    var before by remember { mutableStateOf(archived) }
+    LaunchedEffect(archived) {
+        val filed = archived && !before && list.archivedAuto
+        before = archived
+        if (!filed) return@LaunchedEffect
+        snackbar.currentSnackbarData?.dismiss()
+        val answer = snackbar.showSnackbar("Tout est acheté : la liste rejoint l'historique.", "Annuler", duration = SnackbarDuration.Long)
+        if (answer == SnackbarResult.ActionPerformed) model.act { reopen(list.id) }
+    }
+
+    val scroll = rememberLazyListState()
+    all.find { it.id == choosing && it.bought }?.let { item -> return StorePicker(model, item) { choosing = null } }
     Page(
         model, list.name, back,
         actions = { if (!archived) ListMenu(model, list, all, back) },
         snackbar = snackbar,
-        bottom = { if (!archived) AddBar(::typed) },
+        bottom = { if (!archived) AddBar(::typed, ::say) },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(bottom = 16.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(padding), scroll, contentPadding = PaddingValues(bottom = 16.dp)) {
             item { Notices(model) }
             if (archived) item {
                 Banner("Archivée le ${day(list.archivedAt!!)}", "Réactiver") { model.act { reopen(list.id) } }
             } else if (all.isNotEmpty() && toBuy.isEmpty()) item {
-                Banner("Tout est acheté.", "Archiver la liste") { back(); model.act { archive(list.id) } } // HIS-6
+                Banner("Tout est acheté.", "Archiver la liste") { back(); model.act { archive(list.id) } } // Réactivée par quelqu'un
             }
             if (all.isEmpty()) item {
                 Empty(
@@ -110,7 +141,9 @@ fun ListScreen(model: MainViewModel, list: ShoppingList, back: () -> Unit) {
                 items(items, { it.id }) { item ->
                     ItemRow(
                         item, twin = !item.bought && names.getValue(plain(item.name)) > 1, fixed = archived,
-                        toggle = { model.act { if (item.bought) unbuy(item) else buy(item.id) } }, edit = { editing = item.id },
+                        searching = item.purchaseId in model.searching,
+                        toggle = { if (item.bought) model.act { unbuy(item) } else model.buy(item) }, edit = { editing = item.id },
+                        store = { store = item.id },
                     )
                     HorizontalDivider(Modifier.padding(start = 56.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 }
@@ -119,11 +152,14 @@ fun ListScreen(model: MainViewModel, list: ShoppingList, back: () -> Unit) {
     }
 
     all.find { it.id == editing }?.let { item ->
-        EditItem(item, { editing = null }, { editing = null; remove(item) }) { name, quantity, note ->
+        EditItem(item, { editing = null }, { editing = null; remove(item) }, { editing = null; choosing = item.id }) { name, quantity, note ->
             editing = null
             model.act { edit(item.id, name, quantity, note) }
         }
     }
+    all.find { it.id == store && it.bought }?.let { item -> StoreDialog(item, { store = null }) { store = null; choosing = item.id } }
+    LocationIntroduction(model)
+    model.question?.let { question -> if (!model.explaining) QuestionDialog(question) { model.reply(question, it) } }
     same?.let { name ->
         val twin = toBuy.find { plain(it.name) == plain(name) }
         if (twin == null) {
@@ -152,13 +188,25 @@ private fun Banner(text: String, action: String, done: () -> Unit) = Surface(
     }
 }
 
-/** Toute la largeur valide l'article, pour une seule main (ART-4). L'état se lit aussi sans la couleur (GEN-6). */
+/**
+ * Toute la largeur valide l'article, pour une seule main (ART-4). L'état se lit aussi sans la couleur (GEN-6).
+ * Un appui long montre le magasin (MAG-9) ; dans l'historique, un appui simple suffit.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ItemRow(item: Item, twin: Boolean, fixed: Boolean, toggle: () -> Unit, edit: () -> Unit) {
+private fun ItemRow(
+    item: Item, twin: Boolean, fixed: Boolean, searching: Boolean, toggle: () -> Unit, edit: () -> Unit, store: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     Row(verticalAlignment = Alignment.CenterVertically) {
         Row(
-            Modifier.weight(1f).heightIn(64.dp).toggleable(item.bought, !fixed, Role.Checkbox) { toggle() }
+            Modifier.weight(1f).heightIn(64.dp)
+                .combinedClickable(
+                    enabled = !fixed || item.bought, role = if (fixed) Role.Button else Role.Checkbox,
+                    onLongClickLabel = "Voir le magasin", onLongClick = if (item.bought) store else null,
+                    onClick = if (fixed) store else toggle,
+                )
+                .semantics { toggleableState = if (item.bought) ToggleableState.On else ToggleableState.Off }
                 .padding(start = 16.dp, top = 10.dp, bottom = 10.dp, end = if (fixed) 16.dp else 0.dp),
             Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
         ) {
@@ -179,38 +227,55 @@ private fun ItemRow(item: Item, twin: Boolean, fixed: Boolean, toggle: () -> Uni
                     item.boughtAt?.let { "${item.buyerName ?: "Ancien membre"}, ${moment(it)}" },
                 )
                 for (text in details) Text(text, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                if (item.bought) when {
+                    item.store != null -> StoreMark(item.store)
+                    else -> Text(
+                        if (searching) "Recherche du magasin…" else "Magasin non précisé",
+                        color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
         if (!fixed) IconAction(R.drawable.ic_edit, "Modifier ${item.name}", edit)
     }
 }
 
-/** Reste ouverte après chaque ajout, pour en saisir plusieurs à la suite (ART-2). */
+/** Reste ouverte après chaque ajout, pour en saisir plusieurs à la suite (ART-2). L'article peut aussi être dicté (ART-7). */
 @Composable
-private fun AddBar(add: (String) -> Unit) {
+private fun AddBar(add: (String) -> Unit, say: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     fun go() {
         if (name.isBlank()) return
         add(name)
         name = ""
     }
+    val dictation = rememberDictation(add, say)
+    val switch = dictationSwitch(dictation, say)
     Surface(color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 8.dp) {
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(12.dp),
-            Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+            Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
         ) {
             OutlinedTextField(
-                name, { name = it.take(MAX_ITEM) }, Modifier.weight(1f), placeholder = { Text("Ajouter un article") }, singleLine = true,
+                // Un texte commencé au clavier revient après l'écoute
+                if (dictation.listening) dictation.partial else name, { name = it.take(MAX_ITEM) }, Modifier.weight(1f),
+                readOnly = dictation.listening, singleLine = true,
+                placeholder = {
+                    Text(if (dictation.ready) "Je vous écoute…" else if (dictation.listening) "Un instant…" else "Ajouter un article", maxLines = 1)
+                },
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                 keyboardActions = KeyboardActions(onNext = { go() }),
             )
-            Button(::go, Modifier.heightIn(52.dp), name.isNotBlank()) { Icon(painterResource(R.drawable.ic_add), "Ajouter") }
+            if (dictation.available) FilledIconToggleButton(dictation.listening, { switch() }, Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.ic_mic), if (dictation.listening) "Annuler l'écoute" else "Dicter un article")
+            }
+            Button(::go, Modifier.heightIn(52.dp), name.isNotBlank() && !dictation.listening) { Icon(painterResource(R.drawable.ic_add), "Ajouter") }
         }
     }
 }
 
 @Composable
-private fun EditItem(item: Item, close: () -> Unit, delete: () -> Unit, save: (String, String, String) -> Unit) {
+private fun EditItem(item: Item, close: () -> Unit, delete: () -> Unit, store: () -> Unit, save: (String, String, String) -> Unit) {
     var name by rememberSaveable { mutableStateOf(item.name) }
     var quantity by rememberSaveable { mutableStateOf(item.quantity.orEmpty()) }
     var note by rememberSaveable { mutableStateOf(item.note.orEmpty()) }
@@ -225,6 +290,7 @@ private fun EditItem(item: Item, close: () -> Unit, delete: () -> Unit, save: (S
                 OutlinedTextField(name, { name = it.take(MAX_ITEM) }, label = { Text("Nom") }, singleLine = true, keyboardOptions = words)
                 OutlinedTextField(quantity, { quantity = it.take(MAX_QUANTITY) }, label = { Text("Quantité") }, singleLine = true)
                 OutlinedTextField(note, { note = it.take(MAX_NOTE) }, label = { Text("Note") }, maxLines = 3, keyboardOptions = words)
+                if (item.bought) TextButton(store) { Text(if (item.store == null) "Choisir le magasin" else "Changer de magasin") }
             }
         },
     )

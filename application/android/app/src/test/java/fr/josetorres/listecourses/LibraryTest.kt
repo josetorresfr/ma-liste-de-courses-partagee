@@ -206,6 +206,54 @@ class LibraryTest {
     }
 
     @Test
+    fun `une liste terminee est classee, puis rouverte`() = runBlocking {
+        library.synchronise(server)
+        server.cut = true
+        val shop = library.createList("Marché")
+        val milk = library.add(shop, "Lait")
+        val bread = library.add(shop, "Pain")
+        library.buy(milk)
+        assertNull(lists().single().archivedAt)
+        library.buy(bread)
+        assertTrue("sans attendre le réseau", lists().single().archivedAuto)
+        library.reopen(shop) // « Annuler »
+        assertNull("rien ne la classe à nouveau toute seule", lists().single().archivedAt)
+        library.unbuy(items().first { it.id == bread })
+        library.delete(items().first { it.id == bread })
+        assertTrue(lists().single().archivedAuto)
+        library.restore(bread)
+        assertNull(lists().single().archivedAt)
+        library.delete(items().first { it.id == bread })
+        library.unbuy(items().single())
+        library.delete(items().single())
+        assertNull("une liste vide n'est jamais classée", lists().single().archivedAt)
+        library.archive(shop)
+        library.add(shop, "Riz")
+        assertFalse("archivée à la main, elle le reste", lists().single().archivedAuto || lists().single().archivedAt == null)
+    }
+
+    @Test
+    fun `un achat en attente classe encore la liste apres une reception`() = runBlocking {
+        server.pages += page(2, listOf(item("milk", "shop", "Lait")), listOf(list("shop")))
+        library.synchronise(server)
+        val slow = object : Remote {
+            override suspend fun call(method: String, path: String, body: JSONObject?): JSONObject {
+                if (!path.startsWith("/changes")) return server.call(method, path, body)
+                library.buy("milk")
+                return page(3, lists = listOf(list("shop"))) // Renommée par quelqu'un, avant l'achat
+            }
+        }
+        library.synchronise(slow)
+        assertTrue(lists().single().archivedAuto)
+        server.pages += page(4, listOf(item("milk", "shop", "Lait", buyer = "marie")), listOf(list("shop").put("archived_at", "2026-12-28T12:00:00Z").put("archived_auto", true)))
+        library.synchronise(server)
+        assertTrue(lists().single().archivedAuto)
+        server.pages += page(5, listOf(item("rice", "shop", "Riz")), listOf(list("shop")))
+        library.synchronise(server)
+        assertNull("rouverte par un article d'un autre membre", lists().single().archivedAt)
+    }
+
+    @Test
     fun `un membre retire perd les listes, et un autre foyer repart de zero`() = runBlocking {
         server.pages += page(2, listOf(item("milk", "shop", "Lait")), listOf(list("shop")))
         library.synchronise(server)

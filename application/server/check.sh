@@ -11,6 +11,7 @@ docker run -d --rm --name "$name" --network "$name" -e POSTGRES_PASSWORD=test po
 docker run --rm --network "$name" -v "$here:/w" -w /w -e UV_LINK_MODE=copy -e UV_PROJECT_ENVIRONMENT=/tmp/venv \
   -e PYTHONDONTWRITEBYTECODE=1 -e "DATABASE_URL=postgresql+psycopg://postgres:test@$name/postgres" \
   ghcr.io/astral-sh/uv:python3.14-trixie-slim sh -c '
+    { apt-get -qq update && apt-get -qq install -y libexpat1; } >/dev/null 2>&1
     uv sync --frozen -q
     uv run --frozen ruff format ${FIX:---check} . ; uv run --frozen ruff check --no-cache .
     for i in $(seq 30); do

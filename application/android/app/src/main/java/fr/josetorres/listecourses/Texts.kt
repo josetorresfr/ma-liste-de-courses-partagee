@@ -19,6 +19,10 @@ fun plain(text: String): String {
     return Normalizer.normalize(letters, Normalizer.Form.NFKD).replace(MARKS, "").trim().replace(SPACES, " ")
 }
 
+/** Une phrase dictée devient un nom d'article : « lait demi-écrémé. » donne « Lait demi-écrémé ». */
+fun dictated(text: String): String =
+    text.trim().trimEnd('.', '!', '?', ',', ';', ' ').replace(SPACES, " ").replaceFirstChar { it.titlecase(Locale.FRENCH) }.take(MAX_ITEM).trim()
+
 /** Un de plus (ART-3) : rien devient « 2 », « 2 L » devient « 3 L », « un peu » devient « un peu + 1 ». */
 fun oneMore(quantity: String?): String {
     if (quantity.isNullOrBlank()) return "2"

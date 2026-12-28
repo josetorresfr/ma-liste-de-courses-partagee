@@ -23,6 +23,14 @@ class TextsTest {
     }
 
     @Test
+    fun `une phrase dictee devient un article`() {
+        assertEquals("Lait demi-écrémé", dictated(" lait  demi-écrémé. "))
+        assertEquals("Œufs", dictated("œufs"))
+        assertEquals("", dictated(" . "))
+        assertEquals(MAX_ITEM, dictated("x".repeat(300)).length)
+    }
+
+    @Test
     fun `les dates se lisent en francais`() {
         val paris = ZoneId.of("Europe/Paris")
         val today = LocalDate.of(2026, 12, 28)

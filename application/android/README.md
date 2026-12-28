@@ -41,10 +41,22 @@ Une application ne se met à jour qu'avec une version signée par la même clé.
 2. Décrivez-la dans `keystore.properties`, que Git ignore : `storeFile`, `storePassword`, `keyAlias`, `keyPassword`.
 3. Augmentez `versionCode` et `versionName` dans `app/build.gradle.kts`, puis lancez `./gradlew testDebugUnitTest assembleRelease`.
 
+## Ajouter un logo
+
+Déposez une image dans `app/src/main/assets/logos/`, nommée d'après l'identifiant de l'enseigne sur [Wikidata](https://www.wikidata.org) : `Q6981018.webp` pour naturéO. Une hauteur de 96 pixels suffit, sur fond blanc ou transparent. Sans image, l'application affiche l'initiale. Notez l'origine de l'image dans `app/src/main/assets/licenses.txt`.
+
+Les logos présents viennent de Wikimedia Commons. Ce sont des marques déposées : leur usage est à réexaminer si l'application sort du cadre privé.
+
+## Essayer la position sur l'émulateur
+
+`adb emu geo fix 2.5140 48.9114` (longitude puis latitude) place le téléphone près d'un Lidl. Une position de moins de 2 minutes est réutilisée : attendez avant d'en changer.
+
 ## Le code
 
 | Fichier | Rôle |
 | --- | --- |
+| `Places.kt`, `Here.kt` | Le magasin de chaque achat, et la position du téléphone |
+| `ui/Dictation.kt` | La dictée d'un article, par le service vocal du téléphone |
 | `Library.kt` | Les actions, leur effet immédiat et la synchronisation |
 | `Store.kt` | La base du téléphone |
 | `App.kt` | L'envoi, le flux en direct et le retour du réseau |

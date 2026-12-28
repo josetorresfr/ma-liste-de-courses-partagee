@@ -3,16 +3,20 @@ package fr.josetorres.listecourses.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -124,25 +128,36 @@ fun ListMenu(model: MainViewModel, list: ShoppingList, items: List<Item>, done: 
 }
 
 /** Les listes archivées, de la plus récente à la plus ancienne, par mois (HIS-2, HIS-4). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HistoryScreen(model: MainViewModel, back: () -> Unit, open: (String) -> Unit) {
     var search by rememberSaveable { mutableStateOf("") }
     val wanted = plain(search)
     val all = model.lists.orEmpty().filter { it.archivedAt != null }.sortedByDescending { it.archivedAt }
+    fun shops(list: ShoppingList) = model.items[list.id].orEmpty().mapNotNull { it.store }
+    var brand by rememberSaveable { mutableStateOf<String?>(null) }
+    var commune by rememberSaveable { mutableStateOf<String?>(null) }
+    val visited = all.flatMap(::shops)
+    val brands = visited.map { it.name }.distinct().sorted()
+    val communes = visited.mapNotNull { it.commune }.distinct().sorted()
     val found = all.filter { list ->
+        (brand == null && commune == null) || shops(list).any { (brand == null || it.name == brand) && (commune == null || it.commune == commune) }
+    }.filter { list ->
         wanted.isEmpty() || wanted in plain(list.name) || model.items[list.id].orEmpty().any { wanted in plain(it.name) }
     }
     Page(model, "Historique", back) { padding ->
         Column(Modifier.padding(padding)) {
-            if (all.isEmpty()) return@Column Empty("Aucune liste archivée", "Une liste terminée puis archivée se retrouve ici.")
+            if (all.isEmpty()) return@Column Empty("Aucune liste archivée", "Une liste rejoint l'historique quand tout y est acheté, ou quand vous l'archivez.")
             OutlinedTextField(
                 search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 placeholder = { Text("Liste ou article") }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
                 trailingIcon = { if (search.isNotEmpty()) IconAction(R.drawable.ic_close, "Effacer la recherche") { search = "" } },
                 singleLine = true,
             )
+            Filters(brands, brand) { brand = it }
+            Filters(communes, commune) { commune = it }
             LazyColumn(Modifier.fillMaxSize()) {
-                if (found.isEmpty()) item { Empty("Aucun résultat", "Essayez un autre mot.") }
+                if (found.isEmpty()) item { Empty("Aucun résultat", "Essayez un autre mot ou un autre magasin.") }
                 for ((month, lists) in found.groupBy { month(it.archivedAt!!) }) {
                     item(month) { SectionTitle(month) }
                     items(lists, { it.id }) { list ->
@@ -153,10 +168,22 @@ fun HistoryScreen(model: MainViewModel, back: () -> Unit, open: (String) -> Unit
                                 "Archivée le ${day(list.archivedAt!!)} · ${items.count { it.bought }} sur ${items.size}",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                             )
+                            FlowRow(Modifier.padding(top = 6.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(6.dp)) {
+                                for (shop in shops(list).distinctBy { it.brand ?: it.name }) StoreLogo(shop)
+                            }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/** Une ligne de choix ; un second appui l'annule. Avec un seul choix, filtrer ne sert à rien. */
+@Composable
+private fun Filters(names: List<String>, chosen: String?, choose: (String?) -> Unit) {
+    if (names.size < 2 && chosen == null) return
+    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(names) { name -> FilterChip(name == chosen, { choose(name.takeIf { it != chosen }) }, { Text(name) }) }
     }
 }

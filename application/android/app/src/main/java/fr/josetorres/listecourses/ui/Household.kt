@@ -1,6 +1,12 @@
 package fr.josetorres.listecourses.ui
 
+import android.Manifest
+import android.app.Activity
 import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,11 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import fr.josetorres.listecourses.BuildConfig
 import fr.josetorres.listecourses.MAX_NAME
@@ -97,6 +106,40 @@ fun HouseholdScreen(model: MainViewModel, me: Me, back: () -> Unit) {
     }
 }
 
+/** Couper la localisation (MAG-11), ou l'autoriser après un refus. */
+@Composable
+private fun LocationSettings(model: MainViewModel) {
+    val context = LocalContext.current
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val ask = rememberLauncherForActivityResult(RequestMultiplePermissions()) {
+        model.locationAnswered()
+        // Après deux refus, Android ne pose plus la question : seuls ses réglages le permettent
+        val asks = (context as? Activity)?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION) ?: true
+        if (!model.locationAllowed && !asks) {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().toggleable(model.locationWanted, role = Role.Switch, onValueChange = model::wantLocation).padding(vertical = 4.dp),
+        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Reconnaître le magasin", style = MaterialTheme.typography.bodyLarge)
+            Text("Utilise la position du téléphone, seulement au moment d'un achat.", color = muted)
+        }
+        Switch(model.locationWanted, null)
+    }
+    if (model.locationWanted && !model.locationAllowed) {
+        Text("La position précise n'est pas autorisée : le magasin se choisit à la main.", color = muted)
+        OutlinedButton({ ask.launch(LOCATION) }, Modifier.fillMaxWidth().heightIn(52.dp)) { Text("Autoriser la position précise") }
+    }
+    Text(
+        if (model.storeCount == 0) "Le répertoire des magasins n'est pas encore reçu."
+        else "%,d magasins connus. © les contributeurs d'OpenStreetMap.".format(java.util.Locale.FRENCH, model.storeCount),
+        color = muted,
+    )
+}
+
 @Composable
 fun SettingsScreen(model: MainViewModel, me: Me, back: () -> Unit) {
     val context = LocalContext.current
@@ -105,6 +148,9 @@ fun SettingsScreen(model: MainViewModel, me: Me, back: () -> Unit) {
     Form(model, "Réglages", back) {
         Text(me.name, style = MaterialTheme.typography.headlineSmall)
         Text("Votre prénom et votre identifiant se changent chez l'administrateur du serveur.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        LocationSettings(model)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         OutlinedButton({ asking = "out" }, Modifier.fillMaxWidth().heightIn(52.dp), !model.busy) { Text("Se déconnecter") }
         TextButton({ asking = "delete" }, enabled = !model.busy) { Text("Supprimer mon compte", color = MaterialTheme.colorScheme.error) }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

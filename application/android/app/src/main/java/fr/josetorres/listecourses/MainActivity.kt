@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { model.refresh() }
+                model.locationAnswered()
                 // Le flux en direct ne sert qu'à un membre connecté, écran ouvert
                 snapshotFlow { model.session?.ended == false && model.me?.household != null }
                     .distinctUntilChanged().collectLatest { if (it) model.live() }

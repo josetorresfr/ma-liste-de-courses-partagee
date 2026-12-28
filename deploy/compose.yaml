@@ -30,18 +30,32 @@ services:
     <<: *hardening
     image: listecourses-api
     build: { context: .., dockerfile: application/server/Dockerfile }
-    environment:
+    environment: &api-env
       DATABASE_URL: postgresql+psycopg://listecourses:${APP_DB_PASSWORD:?lancez d'abord init_env.py}@postgres/listecourses
       OIDC_ISSUER: ${PUBLIC_URL:?lancez d'abord init_env.py}/auth/realms/listecourses
       OIDC_JWKS_URL: http://keycloak:8080/auth/realms/listecourses/protocol/openid-connect/certs
       KEYCLOAK_URL: http://keycloak:8080/auth
       ACCOUNT_CLIENT_SECRET: ${ACCOUNT_CLIENT_SECRET:?lancez d'abord init_env.py}
       ALLOW_NEW_HOUSEHOLDS: ${ALLOW_NEW_HOUSEHOLDS:-true}
+      STORE_REGIONS: ${STORE_REGIONS-ile-de-france}
+      STORE_REGIONS_ONLINE: ${STORE_REGIONS_ONLINE-}
     read_only: true
     tmpfs: [/tmp]
     networks: [front, data]
     depends_on:
       postgres: { condition: service_healthy }
+
+  # Import mensuel des magasins d'OpenStreetMap. Il prend 2 Go de mémoire pendant une minute environ.
+  worker:
+    <<: *hardening
+    image: listecourses-api
+    command: ["python", "-m", "listecourses.worker"]
+    environment: *api-env
+    mem_limit: 3g
+    healthcheck: { disable: true }
+    networks: [front, data]
+    depends_on:
+      api: { condition: service_healthy }
 
   keycloak:
     <<: *hardening

@@ -12,6 +12,7 @@ L’application permet aux membres d’un même foyer de tenir leurs listes de c
 - Un foyer, que les membres rejoignent sur invitation
 - Plusieurs listes partagées
 - Ajout, modification, suppression et validation d’articles
+- Ajout d’un article à la voix
 - Localisation au moment de l’achat et reconnaissance de l’enseigne du magasin
 - Affichage du logo du magasin sur les articles achetés
 - Historique des listes de courses
@@ -66,11 +67,14 @@ Chaque règle porte un code, repris dans les critères de recette.
 
 ### Listes
 
-- **LIS-1** : une liste a un nom obligatoire de 50 caractères au maximum, par exemple « Supermarché » ou « Anniversaire ».
+- **LIS-1** : n’importe quel membre du foyer peut créer une liste. Elle a un nom obligatoire de 50 caractères au maximum, par exemple « Supermarché » ou « Anniversaire ».
 - **LIS-2** : toute liste est visible par l’ensemble du foyer dès sa création.
 - **LIS-3** : l’accueil affiche pour chaque liste le nombre d’articles achetés et le total, par exemple « 4 sur 12 ».
-- **LIS-4** : une liste terminée peut être archivée. Elle passe alors dans l’historique et peut être réactivée.
+- **LIS-4** : une liste est classée automatiquement dans l’historique dès que tous ses articles ont été achetés. Un membre peut aussi l’archiver à la main avant la fin. Une liste classée peut être réactivée.
 - **LIS-5** : seule une liste sans aucun article acheté peut être supprimée. La suppression demande une confirmation et s’applique à tout le foyer. Une liste qui contient au moins un achat ne peut qu’être archivée.
+- **LIS-6** : tous les membres du foyer peuvent ajouter des articles à une même liste en même temps. Aucun ajout n’est perdu.
+- **LIS-7** : tous les membres du foyer peuvent faire les courses d’une même liste, en tout ou en partie, ensemble ou séparément, dans un ou plusieurs magasins. Chacun voit ce que les autres ont déjà acheté.
+- **LIS-8** : une liste vide n’est jamais classée automatiquement. Une liste classée automatiquement redevient active si un achat est annulé ou si un article ajouté hors ligne par un autre membre arrive ensuite.
 
 ### Articles
 
@@ -80,6 +84,10 @@ Chaque règle porte un code, repris dans les critères de recette.
 - **ART-4** : un appui sur l’article le valide comme acheté. Il passe dans la partie « Achetés », avec le prénom de l’acheteur, l’heure et, s’il est reconnu, le logo du magasin.
 - **ART-5** : un second appui annule l’achat et efface le magasin et la position associés.
 - **ART-6** : un article supprimé peut être rétabli pendant 5 secondes.
+- **ART-7** : une icône « microphone », à côté du champ d’ajout, permet de dicter un article. Un appui lance l’écoute, signalée à l’écran.
+- **ART-8** : l’application reconnaît la fin de la phrase, arrête l’écoute d’elle-même et ajoute l’article à la liste. Une phrase ajoute un seul article. Un second appui sur l’icône annule l’écoute. Le microphone n’est jamais actif en dehors de cette écoute.
+- **ART-9** : l’article dicté suit les mêmes règles qu’un article saisi, doublons compris (ART-3), et peut être modifié ou supprimé. Si rien n’est compris, l’application le signale et n’ajoute rien.
+- **ART-10** : l’application demande l’autorisation Android d’utiliser le microphone au premier appui sur l’icône. En cas de refus, ou si le téléphone n’a pas de reconnaissance vocale, la saisie au clavier fonctionne normalement.
 
 ### Localisation et magasin
 
@@ -102,7 +110,7 @@ Chaque règle porte un code, repris dans les critères de recette.
 - **HIS-3** : une liste de l’historique s’ouvre en lecture seule, avec pour chaque article la quantité, la note, l’acheteur, la date, le magasin et sa commune. Seul le magasin peut y être corrigé (MAG-7).
 - **HIS-4** : l’historique se filtre par enseigne ou par commune et se cherche par nom de liste ou d’article.
 - **HIS-5** : les listes restent dans l’historique quand un membre quitte le foyer ou supprime son compte.
-- **HIS-6** : quand tous les articles d’une liste sont achetés, l’application propose de l’archiver.
+- **HIS-6** : quand le dernier article est acheté, l’application signale que la liste est classée et permet d’annuler.
 
 ## Reconnaissance du magasin
 
@@ -156,6 +164,7 @@ Sans réseau, toutes les actions sur les listes et les articles restent possible
 - **HLG-4** : la connexion et la gestion du foyer demandent du réseau.
 - **HLG-5** : la position est relevée au moment de l’achat, même sans réseau. Le magasin est recherché dans le répertoire du téléphone, ou au retour du réseau hors de la zone habituelle.
 - **HLG-6** : l’historique des 12 derniers mois reste consultable sans réseau.
+- **HLG-7** : sans réseau, la dictée ne fonctionne que si le téléphone dispose de la reconnaissance vocale du français hors ligne. Sinon, l’application le signale.
 
 Quand deux membres modifient la même chose avant de se synchroniser, ces règles s’appliquent :
 
@@ -178,7 +187,7 @@ L’application compte sept écrans. Une fois connecté, l’utilisateur arrive 
 | Connexion | Identifiant, mot de passe | Se connecter, remplacer le mot de passe temporaire |
 | Rejoindre un foyer | Code d’invitation | Créer un foyer, saisir un code |
 | Mes listes | Listes actives et leur avancement, accès à l’historique | Ouvrir, créer, renommer, archiver, supprimer une liste sans achat |
-| Détail d’une liste | Articles à acheter, puis articles achetés avec le logo du magasin | Ajouter, valider, modifier, supprimer, corriger le magasin |
+| Détail d’une liste | Articles à acheter, puis articles achetés avec le logo du magasin | Ajouter au clavier ou à la voix, valider, modifier, supprimer, corriger le magasin |
 | Historique | Listes archivées par mois, avec les logos des magasins | Ouvrir, chercher, filtrer par enseigne ou commune, réactiver |
 | Foyer | Membres et administrateur | Inviter, retirer, quitter |
 | Réglages | Profil, notifications, localisation, mentions légales | Modifier, se déconnecter, supprimer le compte |
@@ -209,10 +218,11 @@ Le partage entre téléphones impose un service en ligne qui gère les comptes, 
 - **GEN-8** : la position n’est jamais relevée en arrière-plan ni en dehors d’un achat.
 - **GEN-9** : dans un magasin du répertoire, avec une position précise, le logo s’affiche en moins de 5 secondes.
 - **GEN-10** : le logo est toujours accompagné du nom de l’enseigne pour les lecteurs d’écran, et reste lisible en thème clair comme en thème sombre.
+- **GEN-11** : l’application n’enregistre et ne conserve aucun son. Seul le texte reconnu est utilisé.
 
 ## Critères de recette
 
-La version 1 est acceptée quand ces quatorze scénarios réussissent sur deux téléphones, A et B, appartenant au même foyer.
+La version 1 est acceptée quand ces dix-sept scénarios réussissent sur deux téléphones, A et B, appartenant au même foyer.
 
 | N° | Scénario | Résultat attendu | Règles |
 | --- | --- | --- | --- |
@@ -230,6 +240,9 @@ La version 1 est acceptée quand ces quatorze scénarios réussissent sur deux t
 | 12 | B valide un article là où deux magasins sont voisins | L’application demande le magasin une seule fois et le garde pour l’article suivant | MAG-4 |
 | 13 | A archive une liste contenant des achats | A et B la retrouvent dans l’historique avec acheteurs, dates et magasins | LIS-4, HIS-1, HIS-2, HIS-3 |
 | 14 | A tente de supprimer une liste contenant un achat | La suppression est refusée et l’archivage est proposé | LIS-5 |
+| 15 | A et B ajoutent chacun des articles à la même liste au même moment, puis en achètent chacun une partie | Tous les articles sont présents, chacun avec son acheteur | LIS-6, LIS-7 |
+| 16 | B achète le dernier article d’une liste | La liste passe dans l’historique chez A et B sans autre action | LIS-4, HIS-6 |
+| 17 | A appuie sur le microphone, dit « lait demi-écrémé », puis se tait | L’écoute s’arrête seule et « Lait demi-écrémé » apparaît dans la liste chez A et B | ART-7, ART-8 |
 
 ## Points à décider
 

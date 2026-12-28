@@ -7,9 +7,11 @@ dependencies = [
     "alembic>=1.20",
     "fastapi>=0.168",
     "httpx>=0.28",
+    "osmium>=4.4",
     "psycopg[binary]>=3.3",
     "pydantic-settings>=2.4",
     "pyjwt[crypto]>=2.15",
+    "shapely>=2.2",
     "sqlalchemy>=2.1",
     "uvicorn>=0.58",
 ]

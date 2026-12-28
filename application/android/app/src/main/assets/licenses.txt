@@ -143,3 +143,46 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+===== Stores =====
+
+© OpenStreetMap contributors. The list of stores is made from OpenStreetMap, available under the Open Database License:
+https://www.openstreetmap.org/copyright
+
+
+===== Store logos =====
+
+These logos are trademarks of their owners. They are only used to name the store where an item was bought. This
+application is not linked to these companies. The pictures come from Wikimedia Commons (https://commons.wikimedia.org):
+
+8 à Huit: Logo 8 A Huit.svg, Public domain
+Aldi: AldiNord-WorldwideLogo.svg, Public domain
+Aldi Nord: AldiNord-WorldwideLogo.svg, Public domain
+Auchan: Auchan Retail logo.svg, Public domain
+Bio c' Bon: Logo Bio C'Bon.svg, Public domain
+Casino: Casino Logo (2026).svg, Public domain
+Casino Shop: Casino Shop logo.svg, Public domain
+CocciMarket: Coccimarket logo.png, Public domain
+Coccinelle Express: Coccinelle express logo.png, Public domain
+Coccinelle Supermarché: Coccinelle supermarche logo.png, Public domain
+E.Leclerc: E.Leclerc logo.svg, Public domain
+Esso: Esso textlogo.svg, Public domain
+Franprix: Logo Franprix - 2015.svg, Public domain
+Grand Frais: Grand Frais logo.png, Public domain
+Intermarché: Intermarché logo 2009 classic.svg, Public domain
+Intermarché Super: Intermarché Super Logo.png, Public domain
+La Vie Claire: Logo LaVieClaire 2022.jpg, CC BY-SA 4.0, ZoeLVC, resized
+Le Petit Casino: Le Petit Casino logo.svg, Public domain
+Leader Price: Logo Leader Price - 2017.svg, Public domain
+Lidl: Lidl-Logo.svg, Public domain
+Metro Cash & Carry: MetroC+C-Logo.svg, Public domain
+Monoprix: Monoprix logo.svg, Public domain
+Naturalia: Logo Naturalia.svg, Public domain
+Netto: French Netto logo 2019.svg, Public domain
+Picard Surgelés: Picard Surgelés Logo26.png, CC0
+SPAR: Spar-logo.svg, Public domain
+TotalEnergies: TotalEnergies wordmark (2021-present).svg, Public domain
+Vival: Vival by Casino logo.png, Public domain
+
+CC BY-SA 4.0: https://creativecommons.org/licenses/by-sa/4.0/

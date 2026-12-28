@@ -28,6 +28,17 @@ L'inscription est fermée. Dans la console, realm `listecourses`, **Users** puis
 | Réglage | Effet |
 | --- | --- |
 | `ALLOW_NEW_HOUSEHOLDS` | `false` une fois le foyer créé : seules les personnes invitées entrent |
+| `STORE_REGIONS` | Régions dont les magasins sont copiés sur les téléphones, séparées par des virgules : `ile-de-france` par défaut. Noms de [Geofabrik](https://download.geofabrik.de/europe/france.html). Vide : aucun import |
+| `STORE_REGIONS_ONLINE` | Autres régions, cherchées sur le serveur quand un téléphone s'y trouve. Aucune par défaut |
 | `KEYCLOAK_ADMIN_PASSWORD` | Administrateur temporaire. À vider une fois votre propre administrateur créé ; à remettre le temps d'une mise à jour qui change les réglages de Keycloak |
+
+## Magasins
+
+Le conteneur `worker` importe les magasins d'OpenStreetMap au premier démarrage, puis tous les 30 jours. Pour l'Île-de-France, il télécharge 342 Mo et prend 2 Go de mémoire pendant une demi-minute. Si l'import échoue, l'ancien répertoire reste en service et un nouvel essai a lieu 6 heures plus tard.
+
+```bash
+docker compose logs worker
+docker compose exec worker python -m listecourses.worker import   # tout de suite
+```
 
 `.env` contient tous les secrets et n'est jamais commité. `docker compose down -v` efface toutes les données.

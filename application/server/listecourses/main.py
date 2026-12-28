@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
 from sqlalchemy import text
 
-from . import households, lists_api, live
+from . import households, lists_api, live, stores
 from .accounts import Accounts, get_accounts
 from .db import Household, User
 from .deps import Claims, CurrentUser, Db
@@ -168,4 +168,5 @@ def create_app() -> FastAPI:
     app.include_router(router, prefix="/api/v1")
     app.include_router(lists_api.router, prefix="/api/v1")
     app.include_router(live.router, prefix="/api/v1")
+    app.include_router(stores.router, prefix="/api/v1")
     return app

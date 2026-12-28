@@ -162,6 +162,55 @@ def test_purchase_in_an_archived_list(phones, milk):
     assert paul.list(shop)["archived_at"] is None
 
 
+def test_finished_list_is_filed_then_reopened(phones, milk):
+    """LIS-4, LIS-8, recettes 15 et 16"""
+    marie, paul, _ = phones
+    shop, item = milk
+    bread = str(uuid.uuid4())
+    paul("item.add", bread, 1, list_id=shop, name="Pain")
+    marie.buy(item, 2)
+    assert marie.list(shop)["archived_at"] is None
+    seen = marie.all()
+    purchase, _ = paul.buy(bread, 3)
+    (filed,) = marie.all(seen["revision"], seen["epoch"])["lists"]
+    assert filed["archived_auto"]
+    assert datetime.fromisoformat(filed["archived_at"]) == T0 + timedelta(minutes=3)
+    paul("item.unbuy", bread, 4, purchase=purchase)
+    assert marie.list(shop)["archived_at"] is None
+    paul.buy(bread, 5)
+    marie("item.add", str(uuid.uuid4()), 1, list_id=shop, name="Riz")  # ajouté hors ligne, reçu après
+    assert paul.list(shop)["archived_at"] is None
+
+
+def test_filing_leaves_people_in_charge(phones, milk):
+    marie, paul, _ = phones
+    shop, item = milk
+    paul.buy(item, 5)
+    marie("list.reopen", shop, 6)
+    assert marie.buy(item, 4)[1] is None  # achat plus ancien, reçu après la réouverture
+    assert marie.list(shop)["archived_at"] is None
+    rice = str(uuid.uuid4())
+    marie("item.add", rice, 7, list_id=shop, name="Riz")
+    marie("list.archive", shop, 8)
+    paul("item.add", str(uuid.uuid4()), 7, list_id=shop, name="Sel")
+    assert marie.list(shop)["archived_at"], "archivée à la main : seule une personne la rouvre"
+
+
+def test_deleting_the_last_item_to_buy(phones, milk):
+    marie, *_ = phones
+    shop, item = milk
+    marie("item.delete", item, 1)
+    assert marie.list(shop)["archived_at"] is None, "une liste vide n'est jamais classée"
+    marie("item.restore", item, 2)
+    rice = str(uuid.uuid4())
+    marie("item.add", rice, 3, list_id=shop, name="Riz")
+    marie.buy(item, 4)
+    marie("item.delete", rice, 5)
+    assert marie.list(shop)["archived_auto"]
+    marie("item.restore", rice, 6)
+    assert marie.list(shop)["archived_at"] is None
+
+
 def test_a_refused_operation_sends_the_truth_back(phones, milk):
     marie, paul, _ = phones
     _, item = milk
