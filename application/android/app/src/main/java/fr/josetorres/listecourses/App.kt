@@ -31,6 +31,7 @@ class App : Application() {
     val library by lazy { Library(Room.databaseBuilder(this, Store::class.java, "courses.db").build()) }
 
     val here by lazy { Here(this) }
+    val alerts by lazy { Alerts(this) }
     val places by lazy { Places(library, library.store, here::fix, { here.wanted && here.allowed }) }
 
     /** Survit aux écrans : une action commencée va jusqu'au bout. */
@@ -101,6 +102,7 @@ class App : Application() {
                 offline.value = false
                 // À part : un long téléchargement ne doit pas retarder les listes
                 scope.launch { refreshStores(api) }
+                scope.launch { quietly { library.person()?.let { alerts.register(api, it) } } }
             } catch (e: IOException) {
                 offline.value = true
                 throw e
@@ -108,9 +110,12 @@ class App : Application() {
         }
     }
 
-    private suspend fun refreshStores(api: Api) {
+    private suspend fun refreshStores(api: Api) = quietly { if (places.refresh(api, api::directory)) trySynchronise() }
+
+    /** Sans gravité si cela échoue : la prochaine synchronisation réessaiera. */
+    private suspend fun quietly(action: suspend () -> Unit) {
         try {
-            if (places.refresh(api, api::directory)) trySynchronise()
+            action()
         } catch (_: IOException) {
         } catch (_: ApiError) {
         } catch (_: SignedOut) {
@@ -151,6 +156,7 @@ class App : Application() {
 
     suspend fun signOut() = withContext(Dispatchers.IO) {
         working.withLock {
+            quietly { alerts.leave(Api(account::token)) }
             library.clear()
             account.signOut()
         }

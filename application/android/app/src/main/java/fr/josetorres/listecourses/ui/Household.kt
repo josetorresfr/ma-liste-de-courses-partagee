@@ -4,9 +4,11 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -119,16 +122,7 @@ private fun LocationSettings(model: MainViewModel) {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         }
     }
-    Row(
-        Modifier.fillMaxWidth().toggleable(model.locationWanted, role = Role.Switch, onValueChange = model::wantLocation).padding(vertical = 4.dp),
-        Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("Reconnaître le magasin", style = MaterialTheme.typography.bodyLarge)
-            Text("Utilise la position du téléphone, seulement au moment d'un achat.", color = muted)
-        }
-        Switch(model.locationWanted, null)
-    }
+    Toggle("Reconnaître le magasin", model.locationWanted, "Utilise la position du téléphone, seulement au moment d'un achat.", change = model::wantLocation)
     if (model.locationWanted && !model.locationAllowed) {
         Text("La position précise n'est pas autorisée : le magasin se choisit à la main.", color = muted)
         OutlinedButton({ ask.launch(LOCATION) }, Modifier.fillMaxWidth().heightIn(52.dp)) { Text("Autoriser la position précise") }
@@ -137,6 +131,58 @@ private fun LocationSettings(model: MainViewModel) {
         if (model.storeCount == 0) "Le répertoire des magasins n'est pas encore reçu."
         else "%,d magasins connus. © les contributeurs d'OpenStreetMap.".format(java.util.Locale.FRENCH, model.storeCount),
         color = muted,
+    )
+}
+
+@Composable
+private fun Toggle(title: String, on: Boolean, detail: String? = null, enabled: Boolean = true, change: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().toggleable(on, enabled, Role.Switch, onValueChange = change).heightIn(48.dp).padding(vertical = 4.dp),
+    Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        if (detail != null) Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    Switch(on, null, enabled = enabled)
+}
+
+/** Chaque type se coupe à part (NOT-6). Le choix vaut pour tous les téléphones de la personne. */
+@Composable
+private fun AlertSettings(model: MainViewModel, me: Me) {
+    val context = LocalContext.current
+    Text("Me prévenir quand un autre membre", style = MaterialTheme.typography.titleMedium)
+    for ((key, title, on) in listOf(
+        Triple("lists", "Crée une liste", me.wanted.lists),
+        Triple("items", "Ajoute un article", me.wanted.items),
+        Triple("purchases", "Achète un article", me.wanted.purchases),
+    )) Toggle(title, on, enabled = !model.busy) { model.online("PATCH", "/me/notifications", JSONObject().put(key, it)) }
+    if (!model.alertsAllowed) {
+        Text("Ce téléphone n'autorise pas les notifications de l'application.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(
+            {
+                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+            },
+            Modifier.fillMaxWidth().heightIn(52.dp),
+        ) { Text("Autoriser les notifications") }
+    }
+}
+
+/** Avant la demande d'Android (NOT-8), qui n'existe que depuis Android 13. */
+@Composable
+fun AlertIntroduction(model: MainViewModel) {
+    val ask = rememberLauncherForActivityResult(RequestPermission()) { model.alertsAnswered() }
+    if (Build.VERSION.SDK_INT < 33 || !model.alertsAvailable || model.alertsAllowed || model.alertsExplained) return
+    AlertDialog(
+        model::alertsExplained,
+        { TextButton({ model.alertsExplained(); ask.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Continuer") } },
+        dismissButton = { TextButton(model::alertsExplained) { Text("Non merci") } },
+        title = { Text("Suivre les courses du foyer ?") },
+        text = {
+            Text(
+                "Une notification peut vous dire qu'un membre a créé une liste, ajouté un article ou fait un achat. " +
+                    "Chaque type se coupe dans les réglages. Leur texte passe par Google.",
+            )
+        },
     )
 }
 
@@ -151,6 +197,10 @@ fun SettingsScreen(model: MainViewModel, me: Me, back: () -> Unit) {
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         LocationSettings(model)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        if (model.alertsAvailable) {
+            AlertSettings(model, me)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        }
         OutlinedButton({ asking = "out" }, Modifier.fillMaxWidth().heightIn(52.dp), !model.busy) { Text("Se déconnecter") }
         TextButton({ asking = "delete" }, enabled = !model.busy) { Text("Supprimer mon compte", color = MaterialTheme.colorScheme.error) }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

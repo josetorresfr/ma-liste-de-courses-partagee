@@ -13,6 +13,7 @@ from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
+from . import notices
 from .db import Household, Item, ShoppingList, User
 from .households import next_revision
 
@@ -116,6 +117,7 @@ def _on_list(db: Session, household: Household, user: User, action, at: datetime
         new.revision = next_revision(db, household)
         db.add(new)
         db.flush()
+        notices.record(db, user, new, "list")
         return None
     if found is None or found.household_id != household.id:
         return "NOT_FOUND"
@@ -197,6 +199,7 @@ def _on_item(db: Session, household: Household, user: User, action, at: datetime
         db.add(item)
         db.flush()
         _settle(db, household, item, False, at)
+        notices.record(db, user, parent, "item", item.id)
         return None
     if item is None or item.household_id != household.id:
         return "NOT_FOUND"
@@ -217,6 +220,7 @@ def _on_item(db: Session, household: Household, user: User, action, at: datetime
             item.purchase_id, item.buyer_id, item.bought_at = action.id, user.id, at
             _place(item, None, False, None)  # le magasin était celui de l'autre achat
             item.deleted_at = None  # l'achat l'emporte sur la suppression (CNF-2)
+            notices.record(db, user, db.get_one(ShoppingList, item.list_id), "purchase", item.id)
         case "item.unbuy":
             if item.purchase_id != action.purchase:
                 return "OTHER_PURCHASE"

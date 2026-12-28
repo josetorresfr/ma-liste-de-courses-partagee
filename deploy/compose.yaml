@@ -13,16 +13,22 @@ x-keycloak-image: &keycloak-image quay.io/keycloak/keycloak:26.8.3
 x-keycloak-env: &keycloak-env
   KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
   KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
-  KC_HOSTNAME_ADMIN: http://127.0.0.1:${KEYCLOAK_ADMIN_PORT:-8196}/auth
+  KC_HOSTNAME_ADMIN: ${ADMIN_URL:-http://127.0.0.1:${KEYCLOAK_ADMIN_PORT:-8196}/auth}
 
 services:
   edge:
     <<: *hardening
     image: listecourses-edge
     build: { context: .., dockerfile: application/edge/Dockerfile }
+    environment:
+      # vide, la console d'administration de Keycloak reste invisible depuis l'extérieur
+      LC_ADMIN_PATHS: "${ADMIN_URL:+|admin|realms/master/}"
     ports: ["127.0.0.1:${EDGE_PORT:-8096}:8080"]
+    # l'application Android proposée au téléchargement
+    volumes: ["${APK_DIR:-./apk}:/srv/apk:ro"]
     networks: [front]
     depends_on:
+      oauth2-proxy: { condition: service_started }
       api: { condition: service_healthy }
       keycloak: { condition: service_healthy }
 
@@ -45,17 +51,56 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
-  # Import mensuel des magasins d'OpenStreetMap. Il prend 2 Go de mémoire pendant une minute environ.
+  # Notifications, et import mensuel des magasins d'OpenStreetMap, qui prend 2 Go pendant une minute environ.
   worker:
     <<: *hardening
     image: listecourses-api
     command: ["python", "-m", "listecourses.worker"]
-    environment: *api-env
+    environment:
+      <<: *api-env
+      FIREBASE_KEY: ${FIREBASE_KEY-}
     mem_limit: 3g
     healthcheck: { disable: true }
     networks: [front, data]
     depends_on:
       api: { condition: service_healthy }
+
+  # Connexion au site : passe par Keycloak et garde la session dans un cookie chiffré.
+  oauth2-proxy:
+    <<: *hardening
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+    environment:
+      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
+      OAUTH2_PROXY_PROVIDER: oidc
+      OAUTH2_PROXY_CLIENT_ID: listecourses-web
+      OAUTH2_PROXY_CLIENT_SECRET: ${WEB_CLIENT_SECRET:?absent de .env, voir README.md}
+      OAUTH2_PROXY_COOKIE_SECRET: ${COOKIE_SECRET:?absent de .env, voir README.md}
+      OAUTH2_PROXY_COOKIE_NAME: lc_session
+      OAUTH2_PROXY_COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      OAUTH2_PROXY_COOKIE_SAMESITE: lax
+      # le site ne sert qu'à télécharger l'application : une session courte suffit
+      OAUTH2_PROXY_COOKIE_EXPIRE: 12h
+      OAUTH2_PROXY_REDIRECT_URL: ${PUBLIC_URL}/oauth2/callback
+      OAUTH2_PROXY_OIDC_ISSUER_URL: ${PUBLIC_URL}/auth/realms/listecourses
+      # le navigateur utilise l'adresse publique, les conteneurs se parlent directement
+      OAUTH2_PROXY_SKIP_OIDC_DISCOVERY: "true"
+      OAUTH2_PROXY_LOGIN_URL: ${PUBLIC_URL}/auth/realms/listecourses/protocol/openid-connect/auth
+      OAUTH2_PROXY_REDEEM_URL: http://keycloak:8080/auth/realms/listecourses/protocol/openid-connect/token
+      OAUTH2_PROXY_OIDC_JWKS_URL: http://keycloak:8080/auth/realms/listecourses/protocol/openid-connect/certs
+      OAUTH2_PROXY_BACKEND_LOGOUT_URL: http://keycloak:8080/auth/realms/listecourses/protocol/openid-connect/logout?id_token_hint={id_token}
+      OAUTH2_PROXY_CODE_CHALLENGE_METHOD: S256
+      OAUTH2_PROXY_SCOPE: openid
+      # un compte se reconnaît à son identifiant permanent ; l'e-mail est facultatif
+      OAUTH2_PROXY_OIDC_EMAIL_CLAIM: sub
+      OAUTH2_PROXY_EMAIL_DOMAINS: "*"
+      OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
+      OAUTH2_PROXY_REVERSE_PROXY: "true"
+      # seuls les conteneurs de cette pile l'atteignent
+      OAUTH2_PROXY_TRUSTED_PROXY_IPS: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      OAUTH2_PROXY_UPSTREAMS: static://202
+    networks: [front]
+    depends_on:
+      keycloak: { condition: service_healthy }
 
   keycloak:
     <<: *hardening
@@ -78,7 +123,7 @@ services:
     volumes:
       - ../application/keycloak/realm-listecourses.json:/opt/keycloak/data/import/realm-listecourses.json:ro
       - ../application/keycloak/themes/listecourses:/opt/keycloak/themes/listecourses:ro
-    # console d'administration : cette machine seulement (tunnel SSH depuis l'extérieur)
+    # console d'administration : cette machine seulement (tunnel SSH depuis l'extérieur), sauf ADMIN_URL
     ports: ["127.0.0.1:${KEYCLOAK_ADMIN_PORT:-8196}:8080"]
     healthcheck:
       # le code de réponse, pas le texte : la réponse contient « UP » pour certains contrôles même à l'arrêt
@@ -99,6 +144,8 @@ services:
     environment:
       <<: *keycloak-env
       LC_ACCOUNT_CLIENT_SECRET: ${ACCOUNT_CLIENT_SECRET}
+      LC_WEB_CLIENT_SECRET: ${WEB_CLIENT_SECRET}
+      LC_PUBLIC_URL: ${PUBLIC_URL}
     volumes:
       - ../application/keycloak/setup.sh:/opt/setup.sh:ro
       - ../application/keycloak/user-profile.json:/opt/user-profile.json:ro

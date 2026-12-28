@@ -3,7 +3,8 @@ from collections.abc import Iterator
 from datetime import datetime
 from functools import lru_cache
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, create_engine, func
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, Uuid, create_engine, func
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from .settings import get_settings
@@ -22,6 +23,10 @@ class User(Base):
     sub: Mapped[str] = mapped_column(String(255), unique=True)
     #: visible par les autres membres du foyer
     first_name: Mapped[str]
+    #: notifications voulues, par type (NOT-6)
+    notify_lists: Mapped[bool] = mapped_column(server_default="true")
+    notify_items: Mapped[bool] = mapped_column(server_default="true")
+    notify_purchases: Mapped[bool] = mapped_column(server_default="true")
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -124,6 +129,36 @@ class Operation(Base):
     #: vide si elle a été appliquée, sinon la raison
     code: Mapped[str | None]
     received_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Device(Base):
+    """Un téléphone qui accepte les notifications. Il choisit son identifiant ; Firebase donne le jeton."""
+
+    __tablename__ = "devices"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token: Mapped[str] = mapped_column(unique=True)
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Notice(Base):
+    """Une notification, et les actions rapprochées qu'elle réunit (NOT-4). Effacée après un jour."""
+
+    __tablename__ = "notices"
+    __table_args__ = (Index("notices_group", "author_id", "list_id", "kind"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    household_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("households.id", ondelete="CASCADE"))
+    author_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    list_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("lists.id", ondelete="CASCADE"))
+    #: « list », « item » ou « purchase »
+    kind: Mapped[str]
+    items: Mapped[list[uuid.UUID]] = mapped_column(ARRAY(Uuid))
+    #: augmente à chaque action ; à envoyer tant que `sent` est en retard
+    version: Mapped[int]
+    sent: Mapped[int] = mapped_column(server_default="0")
+    changed_at: Mapped[datetime]
 
 
 class Store(Base):

@@ -9,11 +9,11 @@ from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StringConstraints
-from sqlalchemy import text
+from sqlalchemy import delete, text
 
 from . import households, lists_api, live, stores
 from .accounts import Accounts, get_accounts
-from .db import Household, User
+from .db import Device, Household, User
 from .deps import Claims, CurrentUser, Db
 from .errors import ApiError
 from .settings import Settings, get_settings
@@ -43,9 +43,16 @@ class HouseholdOut(BaseModel):
     members: list[MemberOut]
 
 
+class Notifications(BaseModel):
+    lists: bool
+    items: bool
+    purchases: bool
+
+
 class Me(BaseModel):
     id: uuid.UUID
     first_name: str
+    notifications: Notifications
     household: HouseholdOut | None
 
 
@@ -65,6 +72,18 @@ class AdministratorIn(Input):
     member_id: uuid.UUID
 
 
+class PreferencesIn(Input):
+    """Un réglage absent ne change pas."""
+
+    lists: bool | None = None
+    items: bool | None = None
+    purchases: bool | None = None
+
+
+class DeviceIn(Input):
+    token: Annotated[str, StringConstraints(min_length=1, max_length=4096)]
+
+
 class InvitationOut(BaseModel):
     code: str
     expires_at: datetime
@@ -80,7 +99,9 @@ def _household(db: Db, household: Household) -> HouseholdOut:
 
 def _me(db: Db, user: User) -> Me:
     household = households.of(db, user)
-    return Me(id=user.id, first_name=user.first_name, household=household and _household(db, household))
+    wanted = Notifications(lists=user.notify_lists, items=user.notify_items, purchases=user.notify_purchases)
+    home = household and _household(db, household)
+    return Me(id=user.id, first_name=user.first_name, notifications=wanted, household=home)
 
 
 @router.get("/health", include_in_schema=False)
@@ -98,6 +119,26 @@ def server(settings: Settings = Depends(get_settings)) -> ServerInfo:
 @router.get("/me")
 def get_me(db: Db, user: CurrentUser) -> Me:
     return _me(db, user)
+
+
+@router.patch("/me/notifications")
+def set_preferences(body: PreferencesIn, db: Db, user: CurrentUser) -> Me:
+    for name, value in body.model_dump(exclude_none=True).items():
+        setattr(user, f"notify_{name}", value)
+    db.flush()
+    return _me(db, user)
+
+
+@router.put("/devices/{id}", status_code=204)
+def put_device(id: uuid.UUID, body: DeviceIn, db: Db, user: CurrentUser) -> None:
+    """Le téléphone accepte les notifications. Il n'appartient qu'à la dernière personne connectée."""
+    db.execute(delete(Device).where((Device.id == id) | (Device.token == body.token)))
+    db.add(Device(id=id, user_id=user.id, token=body.token))
+
+
+@router.delete("/devices/{id}", status_code=204)
+def delete_device(id: uuid.UUID, db: Db, user: CurrentUser) -> None:
+    db.execute(delete(Device).where(Device.id == id, Device.user_id == user.id))
 
 
 @router.delete("/me", status_code=204)

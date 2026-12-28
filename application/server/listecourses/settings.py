@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     store_regions: str = "ile-de-france"
     #: régions cherchées seulement sur ce serveur, quand un téléphone est ailleurs (REC-3)
     store_regions_online: str = ""
+    #: clé du compte de service Firebase, en base64. Vide : aucune notification. Seul le worker la reçoit
+    firebase_key: SecretStr = SecretStr("")
 
 
 @lru_cache

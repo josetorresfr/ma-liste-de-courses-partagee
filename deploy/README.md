@@ -17,7 +17,7 @@ Le site répond sur http://localhost:8096, la console Keycloak sur http://127.0.
 
 `python3 init_env.py https://courses.example.org` crée `.env`, puis `docker compose up -d --build`. Caddy obtient le certificat HTTPS. Si le serveur a déjà un proxy, ajoutez `--existing-proxy` et envoyez le domaine vers `127.0.0.1:8096` en transmettant `Host` et `X-Forwarded-Proto`.
 
-La console Keycloak n'écoute que sur le serveur : ouvrez un tunnel SSH vers le port 8196.
+La console Keycloak n'écoute que sur le serveur : ouvrez un tunnel SSH vers le port 8196. `ADMIN_URL=https://courses.example.org/auth` dans `.env` l'ouvre à tout Internet, sur `/auth/admin/` : ajoutez alors un code à usage unique au compte administrateur.
 
 ## Créer un compte
 
@@ -31,6 +31,30 @@ L'inscription est fermée. Dans la console, realm `listecourses`, **Users** puis
 | `STORE_REGIONS` | Régions dont les magasins sont copiés sur les téléphones, séparées par des virgules : `ile-de-france` par défaut. Noms de [Geofabrik](https://download.geofabrik.de/europe/france.html). Vide : aucun import |
 | `STORE_REGIONS_ONLINE` | Autres régions, cherchées sur le serveur quand un téléphone s'y trouve. Aucune par défaut |
 | `KEYCLOAK_ADMIN_PASSWORD` | Administrateur temporaire. À vider une fois votre propre administrateur créé ; à remettre le temps d'une mise à jour qui change les réglages de Keycloak |
+
+## Site et téléchargement de l'application
+
+Le site demande un compte, le même que dans l'application, puis propose de télécharger `ma-liste-de-courses.apk`, lu dans `APK_DIR` (`deploy/apk` par défaut). Git ignore ce fichier, car il contient l'adresse du serveur. Pour publier une version :
+
+```bash
+mkdir -p deploy/apk
+cp application/android/app/build/outputs/apk/trial/app-trial.apk deploy/apk/ma-liste-de-courses.apk
+```
+
+Un `.env` créé avant le site doit recevoir `WEB_CLIENT_SECRET` (`openssl rand -hex 24`) et `COOKIE_SECRET` (`openssl rand -hex 16`, soit 32 caractères). La mise à jour demande aussi `KEYCLOAK_ADMIN_PASSWORD`, pour créer le client `listecourses-web`.
+
+## Notifications
+
+Elles passent par Firebase Cloud Messaging, gratuit. Sans clé, tout le reste fonctionne.
+
+1. Sur [console.firebase.google.com](https://console.firebase.google.com), créez un projet, sans Google Analytics.
+2. Ajoutez-y deux applications Android : `fr.josetorres.listecourses` et `fr.josetorres.listecourses.trial`. Téléchargez `google-services.json` **après la seconde**, pour qu'il contienne les deux, et posez-le dans `application/android/app/`.
+3. Dans **Paramètres du projet**, **Comptes de service**, générez une clé privée. C'est un secret : elle permet d'envoyer des messages à vos téléphones.
+4. Écrivez-la dans `.env`, sur une ligne : `FIREBASE_KEY=` suivi du résultat de `base64 -w0 cle.json`. Supprimez ensuite le fichier.
+5. Relancez `docker compose up -d` : le journal du `worker` dit « notifications prêtes ».
+6. Reconstruisez l'application et installez-la sur les téléphones.
+
+Une notification qui n'a pas pu partir est retentée toutes les 30 secondes, pendant une heure.
 
 ## Magasins
 

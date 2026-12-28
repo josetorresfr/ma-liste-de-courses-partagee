@@ -6,6 +6,7 @@ Se connecte comme le téléphone (code d'autorisation et PKCE), avec deux compte
 """
 
 import base64
+import contextlib
 import gzip
 import hashlib
 import html
@@ -108,6 +109,37 @@ def sign_in(username, password, new=None):
     return tokens["access_token"]
 
 
+def website(username, password):
+    """Le site : l'application ne se télécharge qu'avec un compte."""
+    cookies = CookieJar(LocalCookies())
+    opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPCookieProcessor(cookies))
+
+    def follow(url):
+        for _ in range(6):
+            status, page, headers = call("GET", urllib.parse.urljoin(PUBLIC, url), opener=opener)
+            if status != 302:
+                return status, page
+            url = headers["Location"]
+        raise AssertionError("trop de redirections")
+
+    apk = f"{PUBLIC}/application/ma-liste-de-courses.apk"
+    for closed in (apk, f"{PUBLIC}/application/", f"{PUBLIC}/application/index.html"):
+        status, _, headers = call("GET", closed)
+        assert status == 302 and headers["Location"] == "/oauth2/start?rd=/application/", closed
+    page = follow("/application/")[1]
+    form = html.unescape(re.search(r'<form[^>]*action="([^"]+)"', page)[1])
+    status, _, headers = call("POST", form, form={"username": username, "password": password}, opener=opener)
+    assert status == 302
+    status, page = follow(headers["Location"])
+    assert status == 200 and "Télécharger l’application" in page, page
+    # 404 tant qu'aucune application n'est déposée dans APK_DIR
+    with contextlib.suppress(urllib.error.HTTPError), opener.open(apk, timeout=30) as r:
+        assert r.headers["Content-Type"] == "application/vnd.android.package-archive"
+        assert r.read(2) == b"PK"
+    follow("/oauth2/sign_out?rd=/")
+    assert "<form" in follow("/application/")[1], "la déconnexion ferme aussi la session de Keycloak"
+
+
 def admin(method, path, body=None):
     form = {
         "grant_type": "password",
@@ -169,6 +201,7 @@ def person(name):
         headers = {"Authorization": f"Bearer {token}"}
         return urllib.request.urlopen(urllib.request.Request(f"{PUBLIC}/api/v1/events", headers=headers), timeout=30)
 
+    website(username, password)
     return username, lambda method, path, body=None: call(method, f"{PUBLIC}/api/v1{path}", body, token)[:2], live
 
 
@@ -191,7 +224,7 @@ def main():
         code = marie("POST", "/household/invitations")[1]["code"]
         status, household = paul("POST", "/household/join", {"code": code})
         assert status == 200 and [m["first_name"] for m in household["members"]] == ["Marie", "Paul"], household
-        print("  connexion PKCE, foyer et invitation : ok")
+        print("  connexion PKCE, site et téléchargement réservés aux comptes, foyer et invitation : ok")
         lists(marie, paul, live)
         print("  liste partagée, flux en direct à travers nginx, un seul achat retenu, avec son magasin, liste classée : ok")
         assert paul("DELETE", "/me")[0] == 204

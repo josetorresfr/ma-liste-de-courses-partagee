@@ -57,6 +57,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var locationAllowed by mutableStateOf(app.here.allowed)
         private set
+    /** La liste que la notification touchée demande d'ouvrir. */
+    var asked by mutableStateOf<String?>(null)
+    var alertsAllowed by mutableStateOf(app.alerts.allowed)
+        private set
+    var alertsExplained by mutableStateOf(app.alerts.explained)
+        private set
+    val alertsAvailable = app.alerts.available
     private var notices by mutableStateOf<List<Notice>>(emptyList())
 
     init {
@@ -105,6 +112,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         app.here.wanted = wanted
         locationWanted = wanted
     }
+
+    // Notifications
+
+    fun alertsExplained() {
+        app.alerts.explained = true
+        alertsExplained = true
+    }
+
+    /** Après la réponse à Android, ou au retour des réglages du téléphone. */
+    fun alertsAnswered() {
+        val before = alertsAllowed
+        alertsAllowed = app.alerts.allowed
+        if (alertsAllowed != before) refresh()
+    }
+
+    fun viewing(list: String?) = app.alerts.viewing(list)
 
     fun reply(question: Question, shop: Shop?) = app.place { reply(question, shop) }
 

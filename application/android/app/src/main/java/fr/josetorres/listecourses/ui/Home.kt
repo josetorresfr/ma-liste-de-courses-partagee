@@ -71,6 +71,7 @@ fun HomeScreen(model: MainViewModel, household: Household, open: (String) -> Uni
             items(lists, { it.id }) { ListCard(model, it, model.items[it.id].orEmpty()) { open(it.id) } }
         }
     }
+    AlertIntroduction(model)
     if (creating) AskName("Nouvelle liste", "Créer", MAX_NAME, close = { creating = false }) { name ->
         model.act { open(createList(name)) }
     }

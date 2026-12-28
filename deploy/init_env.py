@@ -19,6 +19,7 @@ SECRETS = (
     "APP_DB_PASSWORD",
     "KEYCLOAK_DB_PASSWORD",
     "ACCOUNT_CLIENT_SECRET",
+    "WEB_CLIENT_SECRET",
 )
 
 parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -34,6 +35,7 @@ if url.scheme == "http" and not local:
     sys.exit("Plain http is only accepted for localhost.")
 
 values = {name: secrets.token_hex(24) for name in SECRETS}
+values["COOKIE_SECRET"] = secrets.token_hex(16)  # 32 characters: the size oauth2-proxy requires
 values["PUBLIC_URL"] = args.public_url
 values["COMPOSE_PROFILES"] = "" if local or args.existing_proxy else "https"
 if local and url.port:
@@ -44,6 +46,8 @@ lines = []
 for line in (here / ".env.example").read_text(encoding="utf-8").splitlines()[2:]:
     name = line.partition("=")[0]
     lines.append(f"{name}={values[name]}" if name in values else line)
+if url.scheme == "http":
+    lines += ["", "# Développement seulement : cookies sans HTTPS", "COOKIE_SECURE=false"]
 
 try:
     fd = os.open(here / ".env", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)

@@ -13,6 +13,14 @@ keystore.properties
 .env.*
 !.env.example
 
+# Firebase settings of the Android application
+google-services.json
+# The key of its server, as Firebase names it
+*-firebase-adminsdk-*.json
+
+# The Android application offered for download: it holds the address of the server
+/deploy/apk/
+
 # Data and backups
 /data/
 /backups/

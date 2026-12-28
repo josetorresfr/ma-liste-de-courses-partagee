@@ -1,9 +1,11 @@
+import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
 import java.util.Properties
 
 plugins {
     alias(libs.plugins.android)
     alias(libs.plugins.compose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.google.services)
 }
 
 /** Adresse du serveur : -PserverUrl=https://…, ou server.url dans local.properties. Elle n'est pas dans le dépôt. */
@@ -73,6 +75,11 @@ tasks.matching { it.name == "preReleaseBuild" || it.name == "preTrialBuild" }.co
     doFirst { check(address.startsWith("https://") && !address.endsWith("/")) { "Donnez l'adresse du serveur : -PserverUrl=https://…" } }
 }
 
+// Sans google-services.json, l'application se construit et fonctionne, sans notifications
+googleServices {
+    missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN
+}
+
 // Chaque version de la base est gardée : une mise à jour ne doit jamais perdre ce qui attend d'être envoyé
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
@@ -88,6 +95,8 @@ dependencies {
     ksp(libs.room.compiler)
     implementation(libs.work)
     implementation(libs.location)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.core)

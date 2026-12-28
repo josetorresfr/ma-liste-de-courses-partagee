@@ -81,7 +81,7 @@ Seuls les noms, les ports et les identifiants changent.
 
 ### Non repris
 
-Le site React et oauth2-proxy (aucune version web), la recherche par assistant IA, le partage de liens et d’images, les aperçus et les illustrations de Didine.
+Le site React (aucune version web des listes ; oauth2-proxy protège seulement la page de téléchargement), la recherche par assistant IA, le partage de liens et d’images, les aperçus et les illustrations de Didine.
 
 ## Données
 
@@ -191,8 +191,9 @@ flowchart TD
 ## Notifications
 
 1. L’opération acceptée crée ou complète une ligne de `notices`, dans la même transaction.
-2. Le `worker`, réveillé par PostgreSQL (`LISTEN/NOTIFY`), envoie un message FCM à chaque téléphone du foyer, sauf à ceux de l’auteur et des membres ayant coupé ce type (NOT-6).
-3. Le téléphone affiche la notification dès réception, sans autre appel réseau, puis se synchronise.
+2. Le `worker`, réveillé par PostgreSQL (`LISTEN/NOTIFY`), compose le texte d’après l’état du moment, puis envoie un message FCM à chaque téléphone du foyer, sauf à ceux de l’auteur et des membres ayant coupé ce type (NOT-6). Un achat annulé entre-temps n’est pas annoncé.
+3. Un envoi manqué est retenté toutes les 30 secondes, pendant une heure. Un numéro de version évite qu’un message en retard remplace un plus récent.
+4. Le téléphone affiche la notification dès réception, sans autre appel réseau, puis se synchronise.
 
 | Règle | Solution |
 | --- | --- |
@@ -202,6 +203,8 @@ flowchart TD
 | HLG-3, retour du réseau | La notification part quand le serveur reçoit l’opération |
 
 FCM peut ralentir les messages prioritaires qui n’aboutissent pas à une notification visible. Le serveur n’en envoie donc pas aux téléphones qui ont refusé les notifications.
+
+Sans clé Firebase sur le serveur, ou sans ses réglages dans l’application, les notifications sont coupées et le reste fonctionne. À la déconnexion, le téléphone est retiré du serveur.
 
 Le texte (prénom, article, liste) transite par Google. Il ne contient jamais d’e-mail, de position ni de magasin.
 
@@ -226,7 +229,8 @@ Toutes les routes commencent par `/api/v1` et exigent un jeton, sauf mention con
 | Route | Rôle |
 | --- | --- |
 | `GET /server` | Publique : version et adresse de connexion |
-| `GET`, `PATCH`, `DELETE /me` | Profil, préférences, suppression du compte |
+| `GET`, `DELETE /me` | Profil, suppression du compte |
+| `PATCH /me/notifications` | Types de notification voulus |
 | `POST /household`, `PATCH /household` | Créer ou renommer le foyer |
 | `POST /household/invitations`, `POST /household/join` | Inviter, rejoindre |
 | `DELETE /household/members/{id}`, `PUT /household/administrator` | Retirer ou quitter, désigner l’administrateur |
@@ -252,7 +256,8 @@ Toutes les routes commencent par `/api/v1` et exigent un jeton, sauf mention con
 
 | Conteneur | Rôle | Accès à Internet en sortie |
 | --- | --- | --- |
-| `edge` | nginx : entrée unique, page d’installation de l’APK | Non |
+| `edge` | nginx : entrée unique, page de téléchargement de l’APK, réservée aux comptes | Non |
+| `oauth2-proxy` | Connexion au site par Keycloak, session de 12 heures dans un cookie chiffré | Non |
 | `api` | FastAPI, règles, flux en direct | Non |
 | `worker` | FCM, import des magasins, nettoyage | Oui |
 | `keycloak` | Comptes | Non nécessaire |
@@ -282,11 +287,11 @@ ma-liste-de-courses-partagee/
 └── spécifications/
 ```
 
-Versions de départ, celles de SaveForDidine : Python 3.14, FastAPI 0.168, SQLAlchemy 2.1, PostgreSQL 18.7, Keycloak 26.8.3, Kotlin 2.5.0, Room 2.8.5, WorkManager 2.12.0, Android 10 au minimum. S’y ajoutent `osmium` 4.4.0, `shapely` 2.2.0, `google-auth` 2.63.7, `play-services-location` 21.4.0 et Firebase BoM 35.3.0. Toutes sont figées par fichier de verrouillage.
+Versions de départ, celles de SaveForDidine : Python 3.14, FastAPI 0.168, SQLAlchemy 2.1, PostgreSQL 18.7, Keycloak 26.8.3, Kotlin 2.5.0, Room 2.8.5, WorkManager 2.12.0, Android 10 au minimum. S’y ajoutent `osmium` 4.4.0, `shapely` 2.2.0, `play-services-location` 21.4.0 et Firebase BoM 35.3.0. Toutes sont figées par fichier de verrouillage.
 
 ## Lots de réalisation
 
-Au 28 décembre 2026, les lots 1, 2, 4 et 5 sont réalisés. Le serveur en service les couvre. Chaque lot se termine par une version utilisable. Les numéros de recette renvoient aux spécifications.
+Au 28 décembre 2026, les lots 1 à 5 sont réalisés. Le serveur en service les couvre. Chaque lot se termine par une version utilisable. Les numéros de recette renvoient aux spécifications.
 
 | Lot | Contenu | Recette |
 | --- | --- | --- |

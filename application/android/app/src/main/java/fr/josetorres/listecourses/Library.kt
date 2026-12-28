@@ -13,8 +13,11 @@ data class Member(val id: String, val name: String, val administrator: Boolean)
 
 data class Household(val id: String, val name: String, val members: List<Member>)
 
+/** Les notifications voulues, par type (NOT-6). */
+data class Wanted(val lists: Boolean = true, val items: Boolean = true, val purchases: Boolean = true)
+
 /** La personne connectée, telle que le serveur la connaît. */
-data class Me(val id: String, val name: String, val household: Household?) {
+data class Me(val id: String, val name: String, val household: Household?, val wanted: Wanted = Wanted()) {
     val administrator get() = household?.members?.any { it.id == id && it.administrator } == true
 
     companion object {
@@ -28,6 +31,7 @@ data class Me(val id: String, val name: String, val household: Household?) {
                     home.objects("members").map { Member(it.getString("id"), it.getString("first_name"), it.getBoolean("administrator")) },
                 )
             },
+            json.optJSONObject("notifications")?.let { Wanted(it.getBoolean("lists"), it.getBoolean("items"), it.getBoolean("purchases")) } ?: Wanted(),
         )
     }
 }
@@ -193,6 +197,9 @@ class Library(val store: Store, private val now: () -> Long = System::currentTim
     private suspend fun me() = dao.fact("me")?.let { Me.of(JSONObject(it)) }
 
     private suspend fun revision() = dao.fact("revision")?.toLong() ?: 0
+
+    /** Identifiant de la personne connectée. */
+    suspend fun person() = me()?.id
 
     suspend fun waitingNow() = dao.waitingNow()
 

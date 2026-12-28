@@ -2,7 +2,7 @@
 
 Des listes de courses communes à un foyer, sur téléphone Android.
 
-**État :** les comptes, le foyer, les listes partagées, la dictée d'un article, le mode hors ligne, la reconnaissance du magasin et l'historique, avec classement automatique des listes terminées, fonctionnent. Les notifications restent à faire.
+**État :** les comptes, le foyer, les listes partagées, la dictée d'un article, le mode hors ligne, la reconnaissance du magasin et l'historique, avec classement automatique des listes terminées, fonctionnent. Les notifications aussi, une fois [Firebase réglé](deploy/README.md#notifications).
 
 - [Spécifications fonctionnelles](spécifications/specifications-fonctionnelles.md)
 - [Architecture technique](spécifications/architecture-technique.md)

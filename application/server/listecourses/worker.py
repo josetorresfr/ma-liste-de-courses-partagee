@@ -1,4 +1,4 @@
-"""Tâches de fond : l'import mensuel des magasins.
+"""Tâches de fond : les notifications, et l'import mensuel des magasins.
 
 python -m listecourses.worker                démarre et reste en marche
 python -m listecourses.worker import         un import tout de suite, puis s'arrête
@@ -11,6 +11,7 @@ import re
 import subprocess  # noqa: S404
 import sys
 import tempfile
+import threading
 import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -19,6 +20,7 @@ import httpx
 from sqlalchemy import delete, insert, select
 from sqlalchemy.exc import SQLAlchemyError
 
+from . import notices
 from .db import Directory, Store, session_factory
 from .settings import get_settings
 
@@ -112,11 +114,7 @@ def import_stores() -> None:
     log.info("répertoire enregistré : %d magasins", save(copies, others, key(copied, online), bool(online)))
 
 
-def main() -> None:
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)
-    if sys.argv[1:] == ["import"]:
-        return import_stores()
+def keep_stores() -> None:
     while True:
         wait = CHECK_SECONDS
         try:
@@ -127,6 +125,20 @@ def main() -> None:
         except (SQLAlchemyError, ValueError) as e:
             log.error("import des magasins manqué : %s", e if isinstance(e, ValueError) else type(e).__name__)
         time.sleep(wait)
+
+
+def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    if sys.argv[1:] == ["import"]:
+        return import_stores()
+    notices.firebase()  # une clé abîmée arrête le démarrage, avec un message clair
+    tasks = [threading.Thread(target=task, daemon=True) for task in (keep_stores, notices.run)]
+    for task in tasks:
+        task.start()
+    while all(task.is_alive() for task in tasks):
+        time.sleep(5)
+    sys.exit("une tâche de fond s'est arrêtée")  # Docker relance tout
 
 
 if __name__ == "__main__":

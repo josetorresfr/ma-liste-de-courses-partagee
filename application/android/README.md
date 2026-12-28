@@ -24,6 +24,8 @@ server.url=https://courses.example.org
 
 Si Gradle échoue avec « Unable to establish loopback connection », donnez à Java un autre dossier temporaire : `JAVA_TOOL_OPTIONS=-Djdk.net.unixdomain.tmpdir=C:\chemin\court`.
 
+Les notifications demandent aussi `app/google-services.json`, que Git ignore : voir [Notifications](../../deploy/README.md#notifications). Sans ce fichier, l'application se construit et fonctionne sans elles.
+
 ## Essayer avec le serveur de développement
 
 Avec la [pile locale](../../deploy/README.md) démarrée et un téléphone ou un émulateur branché :
@@ -56,6 +58,7 @@ Les logos présents viennent de Wikimedia Commons. Ce sont des marques déposée
 | Fichier | Rôle |
 | --- | --- |
 | `Places.kt`, `Here.kt` | Le magasin de chaque achat, et la position du téléphone |
+| `Alerts.kt` | Les notifications : jeton du téléphone, affichage, ouverture |
 | `ui/Dictation.kt` | La dictée d'un article, par le service vocal du téléphone |
 | `Library.kt` | Les actions, leur effet immédiat et la synchronisation |
 | `Store.kt` | La base du téléphone |

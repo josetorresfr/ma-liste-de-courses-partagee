@@ -60,6 +60,24 @@ role=$(kcadm get "clients/$management/roles/manage-users" -r "$REALM" --fields i
 kcadm create "clients/$id/scope-mappings/clients/$management" -r "$REALM" -b "[$role]"
 echo "[setup] client des comptes aligné"
 
+# Client du site, pour oauth2-proxy : la page de téléchargement demande un compte
+id=$(kcadm get clients -r "$REALM" -q clientId=listecourses-web --fields id --format csv --noquotes | head -n 1)
+if [ -z "$id" ]; then
+  id=$(kcadm create clients -r "$REALM" -i -s clientId=listecourses-web -s publicClient=false \
+    -s 'defaultClientScopes=["basic","profile"]' -s 'optionalClientScopes=[]')
+fi
+kcadm update "clients/$id" -r "$REALM" -s "secret=$LC_WEB_CLIENT_SECRET" \
+  -s "redirectUris=[\"$LC_PUBLIC_URL/oauth2/callback\"]" -s 'webOrigins=[]' \
+  -s fullScopeAllowed=false -s standardFlowEnabled=true -s implicitFlowEnabled=false \
+  -s directAccessGrantsEnabled=false -s serviceAccountsEnabled=false \
+  -s 'attributes."pkce.code.challenge.method"=S256'
+echo "[setup] client du site aligné"
+
+# L'administrateur aussi est bloqué un moment après 5 mots de passe ratés, de 1 à 15 minutes
+kcadm update realms/master -s bruteForceProtected=true -s permanentLockout=false -s failureFactor=5 \
+  -s waitIncrementSeconds=60 -s maxFailureWaitSeconds=900 -s maxDeltaTimeSeconds=43200
+echo "[setup] administrateur protégé contre les essais de mots de passe"
+
 # En dernier : cela change l'émetteur du realm master, la session ci-dessus cesse de fonctionner.
 kcadm update realms/master -s "attributes.frontendUrl=$KC_HOSTNAME_ADMIN"
 echo "[setup] administration gardée sur $KC_HOSTNAME_ADMIN"
