@@ -3,8 +3,16 @@
 **/.pytest_cache
 **/.env
 .git
-application/android
+application/android/**
+!application/android/app/src/main/assets
+!application/android/app/src/main/res/font
+**/node_modules
+**/dist
 spécifications
 deploy
 build
 *.apk
+
+# Clés privées
+*-firebase-adminsdk-*.json
+*.key

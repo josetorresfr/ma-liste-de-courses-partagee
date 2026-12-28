@@ -8,10 +8,10 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 from sqlalchemy import delete, text
 
-from . import households, lists_api, live, stores
+from . import households, lists_api, live, notices, stores, web_push
 from .accounts import Accounts, get_accounts
 from .db import Device, Household, User
 from .deps import Claims, CurrentUser, Db
@@ -29,6 +29,8 @@ class ServerInfo(BaseModel):
     product: Literal["listecourses"] = "listecourses"
     issuer: str
     android_client_id: str
+    #: à donner au navigateur qui accepte les notifications ; absente si elles sont coupées
+    web_push_key: str | None
 
 
 class MemberOut(BaseModel):
@@ -81,7 +83,20 @@ class PreferencesIn(Input):
 
 
 class DeviceIn(Input):
+    """Un téléphone donne son jeton Firebase ; un navigateur, son adresse et ses deux clés."""
+
     token: Annotated[str, StringConstraints(min_length=1, max_length=4096)]
+    p256dh: Annotated[str, StringConstraints(max_length=100)] | None = None
+    auth: Annotated[str, StringConstraints(max_length=40)] | None = None
+
+    @model_validator(mode="after")
+    def _browser(self) -> DeviceIn:
+        if self.p256dh is None and self.auth is None:
+            return self
+        if not web_push.known(self.token):
+            raise ValueError("service inconnu")
+        web_push.check(self.p256dh or "", self.auth or "")
+        return self
 
 
 class InvitationOut(BaseModel):
@@ -113,7 +128,12 @@ def health(db: Db) -> dict[str, str]:
 @router.get("/server")
 def server(settings: Settings = Depends(get_settings)) -> ServerInfo:
     """Publique : dit à l'application où se connecter."""
-    return ServerInfo(issuer=settings.oidc_issuer, android_client_id=settings.oidc_android_client_id)
+    browsers = notices.browsers()
+    return ServerInfo(
+        issuer=settings.oidc_issuer,
+        android_client_id=settings.oidc_android_client_id,
+        web_push_key=browsers and browsers.public_key,
+    )
 
 
 @router.get("/me")
@@ -131,9 +151,9 @@ def set_preferences(body: PreferencesIn, db: Db, user: CurrentUser) -> Me:
 
 @router.put("/devices/{id}", status_code=204)
 def put_device(id: uuid.UUID, body: DeviceIn, db: Db, user: CurrentUser) -> None:
-    """Le téléphone accepte les notifications. Il n'appartient qu'à la dernière personne connectée."""
+    """L'appareil accepte les notifications. Il n'appartient qu'à la dernière personne connectée."""
     db.execute(delete(Device).where((Device.id == id) | (Device.token == body.token)))
-    db.add(Device(id=id, user_id=user.id, token=body.token))
+    db.add(Device(id=id, user_id=user.id, **body.model_dump()))
 
 
 @router.delete("/devices/{id}", status_code=204)

@@ -51,9 +51,11 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def call(method, url, body=None, token=None, form=None, opener=None):
+def call(method, url, body=None, token=None, form=None, opener=None, origin=None):
     """Renvoie le code, le contenu et les en-têtes, erreurs comprises."""
     headers = {"Authorization": f"Bearer {token}"} if token else {}
+    if origin:
+        headers["Origin"] = origin
     data = None
     if form is not None:
         data = urllib.parse.urlencode(form).encode()
@@ -110,7 +112,7 @@ def sign_in(username, password, new=None):
 
 
 def website(username, password):
-    """Le site : l'application ne se télécharge qu'avec un compte."""
+    """Le site : ses listes passent par le cookie, et l'application ne se télécharge qu'avec un compte."""
     cookies = CookieJar(LocalCookies())
     opener = urllib.request.build_opener(NoRedirect, urllib.request.HTTPCookieProcessor(cookies))
 
@@ -136,7 +138,18 @@ def website(username, password):
     with contextlib.suppress(urllib.error.HTTPError), opener.open(apk, timeout=30) as r:
         assert r.headers["Content-Type"] == "application/vnd.android.package-archive"
         assert r.read(2) == b"PK"
+    api = f"{PUBLIC}/webapi/v1"
+    status, me, headers = call("GET", f"{api}/me", opener=opener)
+    assert status == 200 and me["notifications"]["lists"], me
+    assert "Content-Security-Policy" in headers
+    choice = {"lists": True}
+    for origin in (None, "https://example.org", f"{PUBLIC}.example.org"):
+        status = call("PATCH", f"{api}/me/notifications", choice, opener=opener, origin=origin)[0]
+        assert status == 403, f"une page étrangère écrit avec le cookie ({origin})"
+    assert call("PATCH", f"{api}/me/notifications", choice, opener=opener, origin=PUBLIC)[0] == 200
+    assert call("GET", f"{api}/me", token="faux")[0] == 401
     follow("/oauth2/sign_out?rd=/")
+    assert call("GET", f"{api}/me", opener=opener)[0] == 401
     assert "<form" in follow("/application/")[1], "la déconnexion ferme aussi la session de Keycloak"
 
 
@@ -206,7 +219,11 @@ def person(name):
 
 
 def main():
-    assert call("GET", PUBLIC)[0] == 200
+    for page in ("", "/liste/x", "/sw.js", "/manifest.webmanifest"):
+        status, _, headers = call("GET", PUBLIC + page)
+        assert status == 200 and headers["Cache-Control"] == "no-cache", page
+    assert call("GET", f"{PUBLIC}/assets/absent.js")[0] == 404
+    assert call("GET", f"{PUBLIC}/webapi/v1/me")[0] == 401
     assert call("GET", f"{PUBLIC}/api/v1/me")[0] == 401
     for closed in ("/auth/admin/", "/auth/realms/master/", "/auth/metrics"):
         assert call("GET", PUBLIC + closed)[0] == 404, closed

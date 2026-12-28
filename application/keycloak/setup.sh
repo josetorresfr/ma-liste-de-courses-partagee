@@ -60,7 +60,7 @@ role=$(kcadm get "clients/$management/roles/manage-users" -r "$REALM" --fields i
 kcadm create "clients/$id/scope-mappings/clients/$management" -r "$REALM" -b "[$role]"
 echo "[setup] client des comptes aligné"
 
-# Client du site, pour oauth2-proxy : la page de téléchargement demande un compte
+# Client du site, pour oauth2-proxy : ses jetons ouvrent l'API, comme ceux du téléphone
 id=$(kcadm get clients -r "$REALM" -q clientId=listecourses-web --fields id --format csv --noquotes | head -n 1)
 if [ -z "$id" ]; then
   id=$(kcadm create clients -r "$REALM" -i -s clientId=listecourses-web -s publicClient=false \
@@ -71,6 +71,11 @@ kcadm update "clients/$id" -r "$REALM" -s "secret=$LC_WEB_CLIENT_SECRET" \
   -s fullScopeAllowed=false -s standardFlowEnabled=true -s implicitFlowEnabled=false \
   -s directAccessGrantsEnabled=false -s serviceAccountsEnabled=false \
   -s 'attributes."pkce.code.challenge.method"=S256'
+if ! kcadm get "clients/$id/protocol-mappers/models" -r "$REALM" --fields name | grep -q 'audience listecourses-api'; then
+  kcadm create "clients/$id/protocol-mappers/models" -r "$REALM" -b '{"name": "audience listecourses-api",
+    "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper", "config": {
+    "included.custom.audience": "listecourses-api", "access.token.claim": "true", "id.token.claim": "false"}}'
+fi
 echo "[setup] client du site aligné"
 
 # L'administrateur aussi est bloqué un moment après 5 mots de passe ratés, de 1 à 15 minutes

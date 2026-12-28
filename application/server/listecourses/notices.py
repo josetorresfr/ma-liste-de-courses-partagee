@@ -1,4 +1,4 @@
-"""Notifications des téléphones (NOT-1 à NOT-6).
+"""Notifications des téléphones et des navigateurs (NOT-1 à NOT-6).
 
 L'opération acceptée remplit une ligne de `notices`, dans la même transaction. Le worker compose le texte au
 moment de l'envoi, d'après l'état réel : un achat annulé entre-temps n'est pas annoncé.
@@ -11,7 +11,9 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import timedelta
+from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
 import httpx
 import jwt
@@ -24,6 +26,7 @@ from sqlalchemy.orm import Session
 from .db import Device, Item, Member, Notice, ShoppingList, User, session_factory
 from .households import now
 from .settings import get_settings
+from .web_push import WebPush
 
 log = logging.getLogger("notices")
 Kind = Literal["list", "item", "purchase"]
@@ -85,11 +88,20 @@ def text(db: Session, notice: Notice) -> str | None:
 
 
 @dataclass
+class Target:
+    """Un téléphone, ou un navigateur s'il a des clés, et la donnée qu'il reçoit."""
+
+    token: str
+    p256dh: str | None
+    auth: str | None
+    data: dict[str, str]
+
+
+@dataclass
 class Message:
     notice: uuid.UUID
     version: int
-    #: jeton de chaque téléphone, et la donnée qu'il reçoit
-    phones: list[tuple[str, dict[str, str]]]
+    targets: list[Target]
 
 
 def pending(db: Session) -> list[Message]:
@@ -99,7 +111,7 @@ def pending(db: Session) -> list[Message]:
     for notice in db.scalars(waiting.order_by(Notice.changed_at)).all():
         words = text(db, notice)
         wanted = {"list": User.notify_lists, "item": User.notify_items, "purchase": User.notify_purchases}
-        phones = (
+        devices = (
             select(Device)
             .join(User, User.id == Device.user_id)
             .join(Member, Member.user_id == User.id)
@@ -113,13 +125,16 @@ def pending(db: Session) -> list[Message]:
             "list": str(notice.list_id),
             "text": words or "",
         }
-        targets = [(d.token, data | {"user": str(d.user_id)}) for d in db.scalars(phones)] if words else []
+        targets = [
+            Target(d.token, d.p256dh, d.auth, data | {"user": str(d.user_id)})
+            for d in (db.scalars(devices) if words else [])
+        ]
         messages.append(Message(notice.id, notice.version, targets))
     return messages
 
 
 class Unreachable(Exception):
-    """Google n'a pas pris le message : un nouvel essai aura lieu."""
+    """Le service n'a pas pris le message : un nouvel essai aura lieu."""
 
 
 class Firebase:
@@ -178,17 +193,45 @@ def firebase() -> Firebase | None:
         raise SystemExit("FIREBASE_KEY n'est pas une clé de compte de service encodée en base64") from None
 
 
-def deliver(firebase: Firebase) -> bool:
+@lru_cache
+def browsers() -> WebPush | None:
+    settings = get_settings()
+    key, site = settings.web_push_key.get_secret_value(), urlsplit(settings.oidc_issuer)
+    try:
+        return WebPush(key, f"https://{site.netloc}") if key else None
+    except ValueError:
+        raise SystemExit("WEB_PUSH_KEY doit contenir 32 octets en hexadécimal") from None
+
+
+def _send(target: Target, firebase: Firebase | None, browsers: WebPush | None) -> bool:
+    """Faux si ce téléphone ou ce navigateur n'existe plus. Un type d'envoi coupé est passé."""
+    if target.p256dh is None or target.auth is None:
+        return firebase is None or firebase.send(target.token, target.data)
+    if browsers is None:
+        return True
+    try:
+        ttl = int(KEEP.total_seconds())
+        status = browsers.post(target.token, target.p256dh, target.auth, target.data, ttl)
+    except httpx.HTTPError as e:
+        raise Unreachable(type(e).__name__) from e
+    if status in (404, 410):
+        return False
+    if status >= 300:
+        raise Unreachable(f"navigateur, {status}")
+    return True
+
+
+def deliver(firebase: Firebase | None, browsers: WebPush | None = None) -> bool:
     """Envoie ce qui attend. Faux s'il faut réessayer. Aucun verrou n'est gardé pendant les envois."""
     with session_factory().begin() as db:
         messages = pending(db)
     complete = True
     for message in messages:
         gone, failed = [], None
-        for token, data in message.phones:
+        for target in message.targets:
             try:
-                if not firebase.send(token, data):
-                    gone.append(token)
+                if not _send(target, firebase, browsers):
+                    gone.append(target.token)
             except Unreachable as e:
                 failed = e
         with session_factory().begin() as db:
@@ -198,16 +241,16 @@ def deliver(firebase: Firebase) -> bool:
                 sent = update(Notice).where(Notice.id == message.notice).values(sent=message.version)
                 db.execute(sent)
         if failed:
-            # Un nouvel essai remplace la même notification sur les téléphones déjà servis, sans sonner
+            # Un nouvel essai remplace la même notification sur les appareils déjà servis, sans sonner
             log.warning("notification non envoyée : %s", failed)
             complete = False
     return complete
 
 
 def run() -> None:
-    sender = firebase()
-    if sender is None:
-        log.info("notifications coupées : FIREBASE_KEY est vide")
+    phones, web = firebase(), browsers()
+    if phones is None and web is None:
+        log.info("notifications coupées : FIREBASE_KEY et WEB_PUSH_KEY sont vides")
         while True:
             time.sleep(CHECK_SECONDS)
             with session_factory().begin() as db:
@@ -217,9 +260,10 @@ def run() -> None:
         try:
             with psycopg.connect(address, autocommit=True) as connection:
                 connection.execute(f"LISTEN {CHANNEL}")
-                log.info("notifications prêtes")
+                served = [name for name, sender in (("téléphones", phones), ("navigateurs", web)) if sender]
+                log.info("notifications prêtes : %s", ", ".join(served))
                 while True:
-                    wait = CHECK_SECONDS if deliver(sender) else RETRY_SECONDS
+                    wait = CHECK_SECONDS if deliver(phones, web) else RETRY_SECONDS
                     for _ in connection.notifies(timeout=wait, stop_after=1):
                         pass
         except (psycopg.Error, SQLAlchemyError) as e:

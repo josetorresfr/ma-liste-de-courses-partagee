@@ -4,7 +4,7 @@
 
 ## Objectif et périmètre
 
-L’application permet aux membres d’un même foyer de tenir leurs listes de courses en commun et de savoir, pendant les achats, ce qui est déjà dans le panier. Elle retient aussi dans quel magasin chaque article a été acheté et conserve l’historique des listes. Elle est réservée à un usage privé sur téléphone Android.
+L’application permet aux membres d’un même foyer de tenir leurs listes de courses en commun et de savoir, pendant les achats, ce qui est déjà dans le panier. Elle retient aussi dans quel magasin chaque article a été acheté et conserve l’historique des listes. Elle est réservée à un usage privé, sur téléphone Android et dans un navigateur.
 
 **Inclus dans la version 1**
 
@@ -18,6 +18,7 @@ L’application permet aux membres d’un même foyer de tenir leurs listes de c
 - Historique des listes de courses
 - Notifications de création de liste, d’ajout d’article et d’achat
 - Fonctionnement complet sans réseau
+- Site web offrant les mêmes fonctions
 
 **Exclu de la version 1**
 
@@ -25,7 +26,7 @@ L’application permet aux membres d’un même foyer de tenir leurs listes de c
 - Tri par rayon
 - Articles favoris et habituels
 - Prix, budget, photos et lecture de codes-barres
-- Version iPhone ou web
+- Application iPhone (le site s’y utilise dans le navigateur)
 - Inscription libre et envoi d’e-mails
 - Suivi de la position en dehors des achats, carte et itinéraires
 
@@ -193,6 +194,17 @@ L’application compte sept écrans. Une fois connecté, l’utilisateur arrive 
 | Réglages | Profil, notifications, localisation, mentions légales | Modifier, se déconnecter, supprimer le compte |
 
 Le détail d’une liste doit s’utiliser d’une seule main en magasin : grandes lignes, zone d’appui sur toute la largeur et champ d’ajout en bas de l’écran.
+
+## Site web
+
+Les règles de ce document s’appliquent aussi au site, avec ces particularités :
+
+- **WEB-1** : la session reste ouverte tant que le site est utilisé au moins une fois tous les 30 jours.
+- **WEB-2** : le navigateur demande lui-même les autorisations de position, de microphone et de notification. Un refus laisse le reste fonctionner.
+- **WEB-3** : l’icône du microphone n’apparaît que si le navigateur propose la reconnaissance vocale.
+- **WEB-4** : le site s’ouvre sans réseau s’il a déjà été ouvert sur cet appareil. Les modifications en attente partent à la prochaine ouverture avec du réseau.
+- **WEB-5** : se déconnecter efface les listes de cet appareil.
+- **WEB-6** : sur iPhone, les notifications demandent d’ajouter le site à l’écran d’accueil.
 
 ## Données et exigences générales
 

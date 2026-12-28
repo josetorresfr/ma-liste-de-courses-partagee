@@ -7,11 +7,16 @@ import httpx
 import jwt
 import pytest
 from conftest import KEY
-from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from test_lists import milk, phones  # noqa: F401
 
-from listecourses import notices
+from listecourses import notices, web_push
 from listecourses.db import Device, Notice, session_factory
+from listecourses.web_push import CURVE, encode
 
 PRIVATE = KEY.private_bytes(
     serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
@@ -203,3 +208,92 @@ def test_a_damaged_key_does_not_show_itself(monkeypatch):
     with pytest.raises(SystemExit) as stop:
         notices.firebase()
     assert "SECRET" not in str(stop.value)
+
+
+def decrypt(body: bytes, key: ec.EllipticCurvePrivateKey, auth: bytes) -> bytes:
+    """Ce que fait le navigateur (RFC 8291)."""
+    salt, size, point = body[:16], body[20], body[21:86]
+    assert size == 65
+    mine = key.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+    shared = key.exchange(ec.ECDH(), ec.EllipticCurvePublicKey.from_encoded_point(CURVE, point))
+
+    def derive(salt: bytes, secret: bytes, info: bytes, size: int) -> bytes:
+        return HKDF(hashes.SHA256(), size, salt, info).derive(secret)
+
+    secret = derive(auth, shared, b"WebPush: info\0" + mine + point, 32)
+    aes = AESGCM(derive(salt, secret, b"Content-Encoding: aes128gcm\0", 16))
+    text = aes.decrypt(derive(salt, secret, b"Content-Encoding: nonce\0", 12), body[86:], None)
+    assert text[-1:] == b"\2"
+    return text[:-1]
+
+
+def test_the_example_of_the_standard():
+    """RFC 8291, section 5 : prouve que decrypt(), et donc encrypt(), suivent le standard."""
+    key = int.from_bytes(web_push.decode("q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94"))
+    body = (
+        "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6Tlz"
+        "AC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN"
+    )
+    auth = web_push.decode("BTBZMqHH6r4Tts7J_aSIgg")
+    text = decrypt(web_push.decode(body), ec.derive_private_key(key, CURVE), auth)
+    assert text == b"When I grow up, I want to be a watermelon"
+
+
+class Browser:
+    """Un navigateur simulé."""
+
+    def __init__(self) -> None:
+        self.key, self.auth, self.received, self.status = ec.generate_private_key(CURVE), b"a" * 16, [], 201
+        self.address = "https://updates.push.services.mozilla.com/wpush/v2/x"
+        self.server = web_push.WebPush("1f" * 32, "https://courses.example.org", httpx.MockTransport(self))
+
+    def subscription(self) -> dict[str, str]:
+        point = self.key.public_key().public_bytes(Encoding.X962, PublicFormat.UncompressedPoint)
+        return {"token": self.address, "p256dh": encode(point), "auth": encode(self.auth)}
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        token, key = request.headers["Authorization"].removeprefix("vapid t=").split(", k=")
+        public = ec.EllipticCurvePublicKey.from_encoded_point(CURVE, web_push.decode(key))
+        claims = jwt.decode(token, public, ["ES256"], audience="https://updates.push.services.mozilla.com")
+        assert claims["sub"] == "https://courses.example.org" and request.headers["TTL"] == "86400"
+        assert request.headers["Content-Encoding"] == "aes128gcm"
+        self.received.append(json.loads(decrypt(request.content, self.key, self.auth)))
+        return httpx.Response(self.status)
+
+
+def test_a_browser_is_told_too(google, phones, milk):  # noqa: F811
+    paul, browser = phones[1], Browser()
+    paul.person("PUT", f"/devices/{uuid.uuid4()}", 204, **browser.subscription())
+    assert notices.deliver(google.firebase, browser.server)
+    assert {data["text"] for data in browser.received} == {
+        "Marie a ajouté Lait à « Supermarché »",
+        "Marie a créé la liste « Supermarché »",
+    }
+    assert {data["user"] for data in browser.received} == {paul.person.id}
+    assert {token for token, _ in google.received} == {"paul"}, "Firebase ne reçoit pas les navigateurs"
+
+
+def test_a_browser_that_left_is_forgotten(google, phones, milk):  # noqa: F811
+    browser = Browser()
+    phones[1].person("PUT", f"/devices/{uuid.uuid4()}", 204, **browser.subscription())
+    browser.status = 503
+    assert not notices.deliver(google.firebase, browser.server)
+    browser.status = 410
+    assert notices.deliver(google.firebase, browser.server)
+    with session_factory().begin() as db:
+        assert sorted(token for (token,) in db.query(Device.token)) == ["marie", "paul", "zoe"]
+
+
+def test_the_server_only_writes_to_known_services(phones):  # noqa: F811
+    paul, good = phones[1], Browser().subscription()
+    for address in (
+        "http://fcm.googleapis.com/x",
+        "https://postgres:5432/x",
+        "https://fcm.googleapis.com.example.org/x",
+        "https://example.org/fcm.googleapis.com",
+        "https://a@fcm.googleapis.com/x",
+        "https://[fcm.googleapis.com/x",
+    ):
+        paul.person("PUT", f"/devices/{uuid.uuid4()}", 422, **good | {"token": address})
+    for wrong in ({"auth": "YQ"}, {"p256dh": "YQ"}, {"p256dh": None}):
+        paul.person("PUT", f"/devices/{uuid.uuid4()}", 422, **good | wrong)

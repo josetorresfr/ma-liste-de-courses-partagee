@@ -7,15 +7,19 @@ Ce document dit comment construire la version 1 décrite dans les [spécificatio
 ## L’essentiel
 
 - **Une application Android native** (Kotlin, Jetpack Compose) qui enregistre d’abord sur le téléphone, puis synchronise.
+- **Un site web** (React) avec les mêmes fonctions, pour l’ordinateur et les autres téléphones.
 - **Un serveur personnel** (Python, FastAPI, PostgreSQL, Keycloak) déployé avec Docker Compose, comme SaveForDidine.
 - **Quatre briques nouvelles**, absentes de SaveForDidine : le partage au sein d’un foyer, les notifications, la mise à jour en direct et la reconnaissance du magasin.
-- **La position GPS ne quitte pas le téléphone** dans le cas courant : le répertoire des magasins y est copié.
+- **La position GPS ne quitte pas l’appareil** dans le cas courant : le répertoire des magasins y est copié.
 
 ```mermaid
 flowchart LR
   subgraph phone["Téléphone Android"]
     ui["Écrans Compose"] --> room[("Base locale<br/>listes, opérations en attente,<br/>magasins")]
     room --> sync["Synchronisation<br/>WorkManager"]
+  end
+  subgraph web["Navigateur"]
+    site["Site React"] --> idb[("IndexedDB<br/>mêmes données")]
   end
   subgraph server["Serveur, Docker Compose"]
     tls["Proxy HTTPS<br/>Caddy ou existant"] --> edge["edge<br/>nginx"]
@@ -26,8 +30,11 @@ flowchart LR
     worker["worker<br/>notifications, magasins,<br/>nettoyage"] --> db
   end
   sync -->|HTTPS| tls
+  site -->|HTTPS| tls
   worker --> fcm["Firebase Cloud<br/>Messaging"]
   fcm -.->|notification| phone
+  worker --> push["Service Web Push<br/>du navigateur"]
+  push -.->|notification| web
   osm["Geofabrik<br/>extrait OpenStreetMap"] -->|chaque mois| worker
 ```
 
@@ -36,9 +43,11 @@ flowchart LR
 | Besoin | Solution retenue | Pourquoi | Écarté |
 | --- | --- | --- | --- |
 | Application | Kotlin, Compose, Room, WorkManager | Déjà éprouvé dans SaveForDidine ; accès direct au GPS et au travail hors ligne | Flutter, React Native : rien à réutiliser |
+| Site | React, TypeScript, Vite | Déjà employés dans SaveForDidine | Kotlin pour le web : page lourde |
 | Service en ligne | Serveur personnel | Socle, déploiement et sauvegarde existent déjà ; les données restent chez vous | Firebase ou Supabase : moins d’exploitation, mais tout le socle serait à réécrire |
 | Comptes | Keycloak | Création des comptes, mots de passe temporaires et protection contre les essais répétés sont fournis, comme dans SaveForDidine | Comptes développés à la main : risque de sécurité inutile |
 | Notifications | Firebase Cloud Messaging (FCM) | Gratuit, et réveille un téléphone en veille | ntfy ou UnifiedPush : une application de plus sur chaque téléphone |
+| Notifications du site | Web Push, avec une clé propre au serveur | Standard, sans compte à créer ; texte chiffré jusqu’au navigateur | FCM pour le web : une bibliothèque Google dans la page |
 | Mise à jour en direct | Server-Sent Events (SSE) | Un simple flux HTTP suffit, car seul le serveur a quelque chose à annoncer | WebSocket : double sens inutile ; interrogation répétée : batterie |
 | Position | Service de localisation de Google Play | Combine GPS, Wi-Fi et réseau, utile à l’intérieur ; Google Play est déjà requis par FCM | GPS seul : lent et peu fiable en magasin |
 | Magasins | Extrait OpenStreetMap de Geofabrik | Conservation et usage hors ligne permis ; les trois enseignes citées y sont | Google Places : conservation interdite ; Overpass : non prévu pour une application |
@@ -81,7 +90,7 @@ Seuls les noms, les ports et les identifiants changent.
 
 ### Non repris
 
-Le site React (aucune version web des listes ; oauth2-proxy protège seulement la page de téléchargement), la recherche par assistant IA, le partage de liens et d’images, les aperçus et les illustrations de Didine.
+Les écrans du site React, la recherche par assistant IA, le partage de liens et d’images, les aperçus et les illustrations de Didine.
 
 ## Données
 
@@ -95,7 +104,7 @@ Le site React (aucune version web des listes ; oauth2-proxy protège seulement l
 | `items` | Nom, quantité, note, auteur, état, révision ; achat : opération d’origine, acheteur, date, magasin, origine du magasin |
 | `operations` | Identifiants déjà traités et leur résultat, pour ne rien appliquer deux fois |
 | `epoch` | Un numéro qui change après une restauration, pour que les téléphones repartent de zéro |
-| `devices` | Jeton FCM par téléphone |
+| `devices` | Jeton FCM par téléphone, ou adresse Web Push et clés publiques par navigateur |
 | `notices` | Notifications à envoyer et regroupements en cours |
 | `stores` | Enseigne (`brand:wikidata`), nom, commune, adresse, position, rayon du bâtiment, identifiant OpenStreetMap |
 | `directory` | Dernier import : date, régions, et le fichier compressé des téléphones |
@@ -145,6 +154,16 @@ Le flux se ferme à l’expiration du jeton (5 minutes) et se rouvre avec un nou
 Une liste est classée au moment où son dernier article à acheter est acheté ou supprimé, s’il reste au moins un achat (LIS-4). Un article de nouveau à acheter la rouvre, mais seulement si elle a été classée automatiquement (LIS-8). Une liste réactivée à la main reste ouverte jusqu’au prochain achat qui la termine. Le téléphone applique les mêmes règles sans attendre le serveur.
 
 Annuler un achat désigne l’opération d’achat visée. Une annulation envoyée en retard n’efface donc jamais l’achat d’un autre membre. Si le serveur refuse la suppression d’une liste qui contient un achat fait ailleurs (LIS-5), le téléphone la fait réapparaître et l’explique.
+
+## Site web
+
+- Il applique les mêmes règles que le téléphone : copie locale, opérations en attente, choix du magasin, flux en direct. Une fois ouvert, il fonctionne sans réseau.
+- **La page ne voit aucun jeton.** Un cookie `HttpOnly` porte la session ; pour `/webapi/`, nginx le vérifie auprès d’`oauth2-proxy` et le remplace par le jeton attendu par l’API. Une écriture venue d’un autre site est refusée d’après son en-tête `Origin`.
+- La session dure 30 jours sans usage. Le jeton est renouvelé côté serveur.
+- Les onglets partagent la copie locale ; un seul synchronise à la fois.
+- La déconnexion efface la copie locale et retire le navigateur du serveur.
+
+La position, la dictée et les notifications dépendent du navigateur. Sans reconnaissance vocale, le microphone n’apparaît pas. Selon le navigateur, le son dicté est traité par son éditeur, Google pour Chrome.
 
 ## Reconnaissance du magasin
 
@@ -206,7 +225,9 @@ FCM peut ralentir les messages prioritaires qui n’aboutissent pas à une notif
 
 Sans clé Firebase sur le serveur, ou sans ses réglages dans l’application, les notifications sont coupées et le reste fonctionne. À la déconnexion, le téléphone est retiré du serveur.
 
-Le texte (prénom, article, liste) transite par Google. Il ne contient jamais d’e-mail, de position ni de magasin.
+Pour un navigateur, le texte est chiffré (RFC 8291) : le service de son éditeur le transporte sans pouvoir le lire. Le serveur n’accepte que les adresses des services connus. Si le navigateur a une page ouverte sur la liste, rien ne s’affiche.
+
+Vers un téléphone Android, le texte (prénom, article, liste) transite par Google. Il ne contient jamais d’e-mail, de position ni de magasin.
 
 ## Comptes et foyer
 
@@ -224,7 +245,7 @@ L’inscription est fermée : seules les personnes à qui l’administrateur a c
 
 ## API
 
-Toutes les routes commencent par `/api/v1` et exigent un jeton, sauf mention contraire.
+Toutes les routes commencent par `/api/v1` et exigent un jeton, sauf mention contraire. Le site appelle les mêmes sous `/webapi/v1`, avec son cookie.
 
 | Route | Rôle |
 | --- | --- |
@@ -237,7 +258,7 @@ Toutes les routes commencent par `/api/v1` et exigent un jeton, sauf mention con
 | `POST /operations` | Toutes les actions sur les listes et les articles |
 | `GET /changes` | Changements depuis une révision |
 | `GET /events` | Flux en direct (SSE) |
-| `PUT`, `DELETE /devices/{id}` | Jeton FCM du téléphone |
+| `PUT`, `DELETE /devices/{id}` | Jeton FCM du téléphone, ou abonnement du navigateur |
 | `GET /stores/directory` | Répertoire compressé des magasins |
 | `POST /stores/nearby` | Magasins proches, hors de la région |
 | `GET /app/version`, `GET /app/apk` | Mise à jour ; l’APK est public pour permettre la première installation |
@@ -247,7 +268,7 @@ Toutes les routes commencent par `/api/v1` et exigent un jeton, sauf mention con
 - HTTPS uniquement ; la version publiée de l’application refuse le HTTP simple.
 - Chaque requête est limitée au foyer du jeton. Une donnée d’un autre foyer répond « introuvable ».
 - Conteneurs sans privilèges ; base sans port publié ; console Keycloak accessible par tunnel SSH seulement.
-- Secrets dans `.env`, dont la clé de compte de service Firebase. Clé de signature de l’APK hors du dépôt.
+- Secrets dans `.env`, dont la clé de compte de service Firebase et celle du Web Push. Clé de signature de l’APK hors du dépôt.
 - Journaux sans jeton, nom d’article ni position.
 - Aucune sauvegarde de l’application vers Google (`allowBackup="false"`).
 - Autorisations Android : réseau, notifications, position précise pendant l’utilisation, microphone pendant la dictée. Selon le téléphone, le son dicté peut être traité par le service vocal de Google. Aucune localisation en arrière-plan (GEN-8).
@@ -256,10 +277,10 @@ Toutes les routes commencent par `/api/v1` et exigent un jeton, sauf mention con
 
 | Conteneur | Rôle | Accès à Internet en sortie |
 | --- | --- | --- |
-| `edge` | nginx : entrée unique, page de téléchargement de l’APK, réservée aux comptes | Non |
-| `oauth2-proxy` | Connexion au site par Keycloak, session de 12 heures dans un cookie chiffré | Non |
+| `edge` | nginx : entrée unique, site, page de téléchargement de l’APK réservée aux comptes | Non |
+| `oauth2-proxy` | Connexion au site par Keycloak, session de 30 jours dans un cookie chiffré | Non |
 | `api` | FastAPI, règles, flux en direct | Non |
-| `worker` | FCM, import des magasins, nettoyage | Oui |
+| `worker` | FCM, Web Push, import des magasins, nettoyage | Oui |
 | `keycloak` | Comptes | Non nécessaire |
 | `postgres` | Bases de l’application et de Keycloak | Non |
 | `caddy` | Certificat HTTPS, facultatif | Oui |
@@ -278,12 +299,13 @@ Google étend en 2027 à tous les pays la vérification des développeurs, y com
 ma-liste-de-courses-partagee/
 ├── application/
 │   ├── android/        application Kotlin
+│   ├── web/            site React
 │   ├── server/         API, worker, migrations
-│   ├── edge/           nginx et page d’installation
+│   ├── edge/           nginx
 │   ├── keycloak/       realm, script de réglage, thème
 │   └── tests/          essais de bout en bout, exemples communs
-├── build/              images Docker et APK signé
 ├── deploy/             compose.yaml, déploiement, sauvegarde
+├── publier-images.ps1  images vers Docker Hub
 └── spécifications/
 ```
 
@@ -291,7 +313,7 @@ Versions de départ, celles de SaveForDidine : Python 3.14, FastAPI 0.168, SQLAl
 
 ## Lots de réalisation
 
-Au 28 décembre 2026, les lots 1 à 5 sont réalisés. Le serveur en service les couvre. Chaque lot se termine par une version utilisable. Les numéros de recette renvoient aux spécifications.
+Au 28 décembre 2026, les lots 1 à 5 sont réalisés, et le site web en reprend les fonctions. Chaque lot se termine par une version utilisable. Les numéros de recette renvoient aux spécifications.
 
 | Lot | Contenu | Recette |
 | --- | --- | --- |

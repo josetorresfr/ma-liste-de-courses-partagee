@@ -36,6 +36,7 @@ if url.scheme == "http" and not local:
 
 values = {name: secrets.token_hex(24) for name in SECRETS}
 values["COOKIE_SECRET"] = secrets.token_hex(16)  # 32 characters: the size oauth2-proxy requires
+values["WEB_PUSH_KEY"] = secrets.token_hex(32)
 values["PUBLIC_URL"] = args.public_url
 values["COMPOSE_PROFILES"] = "" if local or args.existing_proxy else "https"
 if local and url.port:

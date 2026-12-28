@@ -1,6 +1,20 @@
-# Entrée unique du serveur : page d'accueil, API, connexion.
+# Entrée unique du serveur : site, API, connexion.
 
 map $http_x_forwarded_proto $lc_proto { default $scheme; https https; }
+
+# Une modification faite avec le cookie doit venir de nos propres pages
+map "$request_method $http_origin" $lc_foreign_write {
+    default 1;
+    "~^(GET|HEAD) " 0;
+    "~^(POST|PUT|PATCH|DELETE) ${LC_PUBLIC_URL}$" 0;
+}
+
+# oauth2-proxy renouvelle son cookie en le vérifiant, en plusieurs parties s'il est grand
+map "${LC_COOKIE_SECURE}" $lc_flags { default "; Secure"; false ""; }
+map $lc_c $lc_set_c { "" ""; default "lc_session=$lc_c; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax$lc_flags"; }
+map $lc_c0 $lc_set_c0 { "" ""; default "lc_session_0=$lc_c0; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax$lc_flags"; }
+map $lc_c1 $lc_set_c1 { "" ""; default "lc_session_1=$lc_c1; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax$lc_flags"; }
+map $lc_c2 $lc_set_c2 { "" ""; default "lc_session_2=$lc_c2; Path=/; Max-Age=2592000; HttpOnly; SameSite=Lax$lc_flags"; }
 
 # $uri et non l'adresse entière : les paramètres restent hors des journaux
 log_format lc '$remote_addr [$time_iso8601] $request_method $uri $status $body_bytes_sent $request_time';
@@ -35,7 +49,35 @@ server {
 
     include /etc/nginx/security-headers.conf;
 
-    location / { try_files $uri $uri/ =404; }
+    # --- Site : une seule page, qui affiche les listes
+    location / {
+        try_files $uri /index.html;
+        add_header Cache-Control no-cache always;
+        include /etc/nginx/security-headers.conf;
+    }
+    location /assets/ {
+        try_files $uri =404;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        include /etc/nginx/security-headers.conf;
+    }
+
+    # --- La même API pour le site : le cookie est vérifié, puis remplacé par son jeton
+    location /webapi/ {
+        include /etc/nginx/web-session.conf;
+        proxy_pass $api;
+    }
+    location = /webapi/v1/household/join {
+        limit_req zone=join burst=10 nodelay;
+        limit_req_status 429;
+        include /etc/nginx/web-session.conf;
+        proxy_pass $api;
+    }
+    location = /webapi/v1/events {
+        include /etc/nginx/web-session.conf;
+        proxy_buffering off;
+        proxy_read_timeout 60s;
+        proxy_pass $api;
+    }
 
     # L'application à télécharger : seulement pour les personnes qui ont un compte
     location /application/ {

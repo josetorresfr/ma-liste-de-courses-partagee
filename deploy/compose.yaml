@@ -23,6 +23,8 @@ services:
     environment:
       # vide, la console d'administration de Keycloak reste invisible depuis l'extérieur
       LC_ADMIN_PATHS: "${ADMIN_URL:+|admin|realms/master/}"
+      LC_PUBLIC_URL: ${PUBLIC_URL:?lancez d'abord init_env.py}
+      LC_COOKIE_SECURE: ${COOKIE_SECURE:-true}
     ports: ["127.0.0.1:${EDGE_PORT:-8096}:8080"]
     # l'application Android proposée au téléchargement
     volumes: ["${APK_DIR:-./apk}:/srv/apk:ro"]
@@ -45,6 +47,7 @@ services:
       ALLOW_NEW_HOUSEHOLDS: ${ALLOW_NEW_HOUSEHOLDS:-true}
       STORE_REGIONS: ${STORE_REGIONS-ile-de-france}
       STORE_REGIONS_ONLINE: ${STORE_REGIONS_ONLINE-}
+      WEB_PUSH_KEY: ${WEB_PUSH_KEY-}
     read_only: true
     tmpfs: [/tmp]
     networks: [front, data]
@@ -78,8 +81,13 @@ services:
       OAUTH2_PROXY_COOKIE_NAME: lc_session
       OAUTH2_PROXY_COOKIE_SECURE: ${COOKIE_SECURE:-true}
       OAUTH2_PROXY_COOKIE_SAMESITE: lax
-      # le site ne sert qu'à télécharger l'application : une session courte suffit
-      OAUTH2_PROXY_COOKIE_EXPIRE: 12h
+      # connecté tant que le site sert au moins une fois par mois (CPT-4)
+      OAUTH2_PROXY_COOKIE_EXPIRE: 720h
+      # avant la fin du jeton, qui vit 5 minutes
+      OAUTH2_PROXY_COOKIE_REFRESH: 4m
+      # nginx reçoit le jeton de la session, et le donne à l'API
+      OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
+      OAUTH2_PROXY_PASS_ACCESS_TOKEN: "true"
       OAUTH2_PROXY_REDIRECT_URL: ${PUBLIC_URL}/oauth2/callback
       OAUTH2_PROXY_OIDC_ISSUER_URL: ${PUBLIC_URL}/auth/realms/listecourses
       # le navigateur utilise l'adresse publique, les conteneurs se parlent directement

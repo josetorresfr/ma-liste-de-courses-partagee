@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     store_regions_online: str = ""
     #: clé du compte de service Firebase, en base64. Vide : aucune notification. Seul le worker la reçoit
     firebase_key: SecretStr = SecretStr("")
+    #: clé des notifications des navigateurs : 32 octets en hexadécimal. Vide : aucune
+    web_push_key: SecretStr = SecretStr("")
 
 
 @lru_cache

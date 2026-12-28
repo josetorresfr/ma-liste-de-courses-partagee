@@ -34,7 +34,7 @@ L'inscription est fermée. Dans la console, realm `listecourses`, **Users** puis
 
 ## Site et téléchargement de l'application
 
-Le site demande un compte, le même que dans l'application, puis propose de télécharger `ma-liste-de-courses.apk`, lu dans `APK_DIR` (`deploy/apk` par défaut). Git ignore ce fichier, car il contient l'adresse du serveur. Pour publier une version :
+Le site donne les mêmes listes que l'application, avec le même compte. Sa page `/application/`, elle aussi réservée aux comptes, propose de télécharger `ma-liste-de-courses.apk`, lu dans `APK_DIR` (`deploy/apk` par défaut). Git ignore ce fichier, car il contient l'adresse du serveur. Pour publier une version :
 
 ```bash
 mkdir -p deploy/apk
@@ -45,13 +45,21 @@ Un `.env` créé avant le site doit recevoir `WEB_CLIENT_SECRET` (`openssl rand 
 
 ## Notifications
 
-Elles passent par Firebase Cloud Messaging, gratuit. Sans clé, tout le reste fonctionne.
+Sans clé, tout le reste fonctionne.
+
+### Navigateurs
+
+Il suffit de `WEB_PUSH_KEY`, que `init_env.py` crée. Un `.env` plus ancien doit la recevoir (`openssl rand -hex 32`). Ne la changez plus ensuite : chacun devrait rouvrir le site pour être de nouveau prévenu. Sur iPhone, le site doit d'abord être ajouté à l'écran d'accueil.
+
+### Téléphones Android
+
+Elles passent par Firebase Cloud Messaging, gratuit.
 
 1. Sur [console.firebase.google.com](https://console.firebase.google.com), créez un projet, sans Google Analytics.
 2. Ajoutez-y deux applications Android : `fr.josetorres.listecourses` et `fr.josetorres.listecourses.trial`. Téléchargez `google-services.json` **après la seconde**, pour qu'il contienne les deux, et posez-le dans `application/android/app/`.
 3. Dans **Paramètres du projet**, **Comptes de service**, générez une clé privée. C'est un secret : elle permet d'envoyer des messages à vos téléphones.
 4. Écrivez-la dans `.env`, sur une ligne : `FIREBASE_KEY=` suivi du résultat de `base64 -w0 cle.json`. Supprimez ensuite le fichier.
-5. Relancez `docker compose up -d` : le journal du `worker` dit « notifications prêtes ».
+5. Relancez `docker compose up -d` : le journal du `worker` dit « notifications prêtes : téléphones ».
 6. Reconstruisez l'application et installez-la sur les téléphones.
 
 Une notification qui n'a pas pu partir est retentée toutes les 30 secondes, pendant une heure.

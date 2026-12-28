@@ -132,13 +132,17 @@ class Operation(Base):
 
 
 class Device(Base):
-    """Un téléphone qui accepte les notifications. Il choisit son identifiant ; Firebase donne le jeton."""
+    """Un téléphone ou un navigateur qui accepte les notifications. Il choisit son identifiant."""
 
     __tablename__ = "devices"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    #: donné par Firebase ; pour un navigateur, l'adresse où lui écrire
     token: Mapped[str] = mapped_column(unique=True)
+    #: les clés d'un navigateur, absentes pour un téléphone
+    p256dh: Mapped[str | None]
+    auth: Mapped[str | None]
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
