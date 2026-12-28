@@ -1,0 +1,135 @@
+import uuid
+from collections.abc import Iterator
+from datetime import datetime
+from functools import lru_cache
+
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, create_engine, func
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
+
+from .settings import get_settings
+
+
+class Base(DeclarativeBase):
+    type_annotation_map = {datetime: DateTime(timezone=True)}
+
+
+class User(Base):
+    """Lien avec un compte Keycloak. Ni e-mail ni mot de passe ici."""
+
+    __tablename__ = "users"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    sub: Mapped[str] = mapped_column(String(255), unique=True)
+    #: visible par les autres membres du foyer
+    first_name: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Household(Base):
+    __tablename__ = "households"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
+    name: Mapped[str]
+    administrator_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    #: numéro du dernier changement, pour la synchronisation
+    revision: Mapped[int] = mapped_column(BigInteger, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Member(Base):
+    """La clé est la personne : elle n'appartient qu'à un foyer (FOY-3)."""
+
+    __tablename__ = "members"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    household_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("households.id", ondelete="CASCADE"), index=True
+    )
+    joined_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Invitation(Base):
+    """Seule l'empreinte du code est conservée."""
+
+    __tablename__ = "invitations"
+
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    household_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("households.id", ondelete="CASCADE"), index=True
+    )
+    expires_at: Mapped[datetime]
+    used_at: Mapped[datetime | None]
+
+
+class ShoppingList(Base):
+    """Une liste supprimée garde sa ligne : un téléphone resté hors ligne peut encore la rétablir (CNF-5)."""
+
+    __tablename__ = "lists"
+    __table_args__ = (Index("lists_revision", "household_id", "revision"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    household_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("households.id", ondelete="CASCADE"))
+    name: Mapped[str]
+    author_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime]
+    #: date du dernier changement de nom
+    changed_at: Mapped[datetime]
+    archived_at: Mapped[datetime | None]
+    deleted_at: Mapped[datetime | None]
+    revision: Mapped[int] = mapped_column(BigInteger)
+
+
+class Item(Base):
+    __tablename__ = "items"
+    __table_args__ = (Index("items_revision", "household_id", "revision"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    household_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("households.id", ondelete="CASCADE"))
+    list_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("lists.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str]
+    quantity: Mapped[str | None]
+    note: Mapped[str | None]
+    author_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime]
+    #: date du dernier changement du nom, de la quantité ou de la note
+    changed_at: Mapped[datetime]
+    deleted_at: Mapped[datetime | None]
+    #: l'opération d'achat : acheté si elle est présente. Une annulation la nomme
+    purchase_id: Mapped[uuid.UUID | None]
+    buyer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    bought_at: Mapped[datetime | None]
+    revision: Mapped[int] = mapped_column(BigInteger)
+
+
+class Operation(Base):
+    """Les opérations déjà traitées : reçue deux fois, une opération n'est appliquée qu'une fois."""
+
+    __tablename__ = "operations"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    household_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("households.id", ondelete="CASCADE"), index=True
+    )
+    #: vide si elle a été appliquée, sinon la raison
+    code: Mapped[str | None]
+    received_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class Epoch(Base):
+    """Une ligne. Elle change quand une sauvegarde est restaurée : les téléphones repartent alors de zéro."""
+
+    __tablename__ = "epoch"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+
+
+@lru_cache
+def session_factory() -> sessionmaker[Session]:
+    return sessionmaker(
+        create_engine(get_settings().database_url, pool_pre_ping=True), expire_on_commit=False
+    )
+
+
+def get_session() -> Iterator[Session]:
+    with session_factory().begin() as session:
+        yield session

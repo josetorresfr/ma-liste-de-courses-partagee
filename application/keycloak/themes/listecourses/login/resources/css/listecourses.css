@@ -1,0 +1,39 @@
+@font-face {
+  font-family: "Figtree";
+  src: url("../fonts/figtree.woff2") format("woff2");
+  font-weight: 300 900;
+  font-display: swap;
+}
+
+:root {
+  --pf-v5-global--FontFamily--text: "Figtree", sans-serif;
+  --pf-v5-global--FontFamily--heading: "Figtree", sans-serif;
+  --pf-v5-global--primary-color--100: #2b6e43;
+  --pf-v5-global--primary-color--200: #1f5232;
+}
+
+body,
+.login-pf body,
+.pf-v5-c-login {
+  background: #f2f7f0;
+}
+
+.pf-v5-theme-dark body,
+.pf-v5-theme-dark .pf-v5-c-login {
+  background: #14201a;
+}
+
+#kc-header #kc-header-wrapper {
+  color: #1c2f24 !important; /* le blanc de Keycloak l'est aussi */
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.pf-v5-theme-dark #kc-header #kc-header-wrapper {
+  color: #e3eee6 !important;
+}
+
+.pf-v5-c-form-control > input,
+.pf-v5-c-button {
+  min-height: 2.75rem;
+}

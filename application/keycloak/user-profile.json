@@ -1,0 +1,23 @@
+{
+  "attributes": [
+    {
+      "name": "username",
+      "displayName": "${username}",
+      "validations": { "length": { "min": 3, "max": 255 }, "username-prohibited-characters": {}, "up-username-not-idn-homograph": {} },
+      "permissions": { "view": ["admin", "user"], "edit": ["admin", "user"] }
+    },
+    {
+      "name": "email",
+      "displayName": "${email}",
+      "validations": { "email": {}, "length": { "max": 255 } },
+      "permissions": { "view": ["admin", "user"], "edit": ["admin", "user"] }
+    },
+    {
+      "name": "firstName",
+      "displayName": "${firstName}",
+      "validations": { "length": { "max": 50 }, "person-name-prohibited-characters": {} },
+      "required": { "roles": ["user"] },
+      "permissions": { "view": ["admin", "user"], "edit": ["admin", "user"] }
+    }
+  ]
+}

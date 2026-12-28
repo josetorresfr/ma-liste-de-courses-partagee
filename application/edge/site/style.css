@@ -1,0 +1,12 @@
+:root { color-scheme: light dark; }
+body {
+  display: grid;
+  min-height: 100dvh;
+  margin: 0;
+  place-items: center;
+  background: light-dark(#f2f7f0, #14201a);
+  color: light-dark(#1c2f24, #e3eee6);
+  font: 1.125rem/1.6 system-ui, sans-serif;
+}
+main { max-width: 32rem; padding: 1.5rem; }
+h1 { font-size: 1.75rem; line-height: 1.25; }

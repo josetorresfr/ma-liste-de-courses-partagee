@@ -8,7 +8,7 @@ L’application permet aux membres d’un même foyer de tenir leurs listes de c
 
 **Inclus dans la version 1**
 
-- Compte personnel avec e-mail et mot de passe
+- Compte personnel, créé par l’administrateur du serveur, avec identifiant et mot de passe
 - Un foyer, que les membres rejoignent sur invitation
 - Plusieurs listes partagées
 - Ajout, modification, suppression et validation d’articles
@@ -25,6 +25,7 @@ L’application permet aux membres d’un même foyer de tenir leurs listes de c
 - Articles favoris et habituels
 - Prix, budget, photos et lecture de codes-barres
 - Version iPhone ou web
+- Inscription libre et envoi d’e-mails
 - Suivi de la position en dehors des achats, carte et itinéraires
 
 ## Utilisateurs et droits
@@ -50,15 +51,15 @@ Chaque règle porte un code, repris dans les critères de recette.
 
 ### Compte
 
-- **CPT-1** : l’inscription demande un prénom, un e-mail et un mot de passe d’au moins 8 caractères.
-- **CPT-2** : l’adresse e-mail est confirmée par un lien avant le premier accès aux listes.
-- **CPT-3** : un mot de passe oublié se réinitialise par un lien envoyé par e-mail.
+- **CPT-1** : l’administrateur du serveur crée chaque compte dans Keycloak, avec un identifiant, un prénom et un mot de passe temporaire. L’e-mail est facultatif. Il n’y a pas d’inscription libre.
+- **CPT-2** : à la première connexion, l’utilisateur remplace le mot de passe temporaire par le sien, d’au moins 8 caractères.
+- **CPT-3** : en cas d’oubli, l’administrateur du serveur donne un nouveau mot de passe temporaire.
 - **CPT-4** : l’utilisateur reste connecté jusqu’à ce qu’il se déconnecte.
 - **CPT-5** : l’utilisateur peut supprimer son compte. Ses articles restent dans les listes, sous la mention « Ancien membre ».
 
 ### Foyer
 
-- **FOY-1** : après l’inscription, l’utilisateur crée un foyer ou en rejoint un.
+- **FOY-1** : après sa première connexion, l’utilisateur crée un foyer ou en rejoint un.
 - **FOY-2** : l’administrateur génère un code d’invitation à usage unique, valable 7 jours, et l’envoie par l’application de son choix.
 - **FOY-3** : un utilisateur appartient à un seul foyer à la fois.
 - **FOY-4** : un membre retiré perd l’accès aux listes dès que son téléphone se reconnecte.
@@ -152,7 +153,7 @@ Sans réseau, toutes les actions sur les listes et les articles restent possible
 - **HLG-1** : un bandeau discret indique « Hors ligne » et le nombre de modifications en attente.
 - **HLG-2** : les modifications en attente survivent à la fermeture de l’application et au redémarrage du téléphone.
 - **HLG-3** : les autres membres sont notifiés quand les modifications sont envoyées, pas au moment de l’action hors ligne.
-- **HLG-4** : l’inscription, la connexion et la gestion du foyer demandent du réseau.
+- **HLG-4** : la connexion et la gestion du foyer demandent du réseau.
 - **HLG-5** : la position est relevée au moment de l’achat, même sans réseau. Le magasin est recherché dans le répertoire du téléphone, ou au retour du réseau hors de la zone habituelle.
 - **HLG-6** : l’historique des 12 derniers mois reste consultable sans réseau.
 
@@ -174,7 +175,7 @@ L’application compte sept écrans. Une fois connecté, l’utilisateur arrive 
 
 | Écran | Contenu | Actions principales |
 | --- | --- | --- |
-| Connexion | E-mail, mot de passe | Se connecter, s’inscrire, réinitialiser le mot de passe |
+| Connexion | Identifiant, mot de passe | Se connecter, remplacer le mot de passe temporaire |
 | Rejoindre un foyer | Code d’invitation | Créer un foyer, saisir un code |
 | Mes listes | Listes actives et leur avancement, accès à l’historique | Ouvrir, créer, renommer, archiver, supprimer une liste sans achat |
 | Détail d’une liste | Articles à acheter, puis articles achetés avec le logo du magasin | Ajouter, valider, modifier, supprimer, corriger le magasin |
@@ -190,7 +191,7 @@ Le partage entre téléphones impose un service en ligne qui gère les comptes, 
 
 | Donnée | Informations conservées |
 | --- | --- |
-| Utilisateur | Prénom, e-mail, foyer, préférences de notification et de localisation |
+| Utilisateur | Identifiant, prénom, e-mail facultatif, foyer, préférences de notification et de localisation |
 | Foyer | Nom, administrateur, membres, invitations en cours |
 | Liste | Nom, auteur, date de création, état (active ou archivée), date d’archivage |
 | Article | Nom, quantité, note, auteur, état, acheteur, date d’achat, magasin, origine du magasin (reconnu ou choisi à la main) |
@@ -215,7 +216,7 @@ La version 1 est acceptée quand ces quatorze scénarios réussissent sur deux t
 
 | N° | Scénario | Résultat attendu | Règles |
 | --- | --- | --- | --- |
-| 1 | B s’inscrit et saisit le code envoyé par A | B voit toutes les listes du foyer | CPT-1, CPT-2, FOY-2, LIS-2 |
+| 1 | B se connecte avec le mot de passe temporaire reçu, choisit le sien et saisit le code envoyé par A | B voit toutes les listes du foyer | CPT-1, CPT-2, FOY-2, LIS-2 |
 | 2 | A crée une liste | B est notifié et l’ouvre depuis la notification | NOT-1, NOT-5 |
 | 3 | A ajoute un article | B est notifié | ART-1, NOT-2 |
 | 4 | B valide un article en magasin | A est notifié et voit l’article dans « Achetés » avec le prénom de B | ART-4, NOT-3 |

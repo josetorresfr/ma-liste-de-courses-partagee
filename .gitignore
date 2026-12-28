@@ -1,0 +1,35 @@
+# Claude Code / Claude desktop local files
+.claude/
+CLAUDE.local.md
+
+# Android signing keys and their passwords
+*.jks
+*.keystore
+*.p12
+keystore.properties
+
+# Server settings and secrets
+.env
+.env.*
+!.env.example
+
+# Data and backups
+/data/
+/backups/
+*.dump
+*.sql.gz
+
+# Build output and dependencies
+node_modules/
+dist/
+*.tsbuildinfo
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.gradle/
+.kotlin/
+# Android build output (the root build/ folder holds the build scripts)
+application/android/**/build/
+local.properties
+
