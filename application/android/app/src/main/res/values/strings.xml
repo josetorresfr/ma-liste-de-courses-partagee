@@ -116,6 +116,7 @@
     <string name="household">Foyer</string>
     <string name="you">%1$s (vous)</string>
     <string name="administrator">Administrateur</string>
+    <string name="administrator_of">Administrateur du foyer %1$s</string>
     <string name="make_administrator">Désigner administrateur</string>
     <string name="remove_member">Retirer du foyer</string>
     <string name="invite">Inviter une personne</string>

@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import fr.josetorres.listecourses.MainViewModel
 import fr.josetorres.listecourses.R
 import java.util.Locale
@@ -75,6 +77,7 @@ fun Page(
     button: @Composable () -> Unit = {},
     bottom: @Composable () -> Unit = {},
     titleLines: Int = 1,
+    note: String? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) = Scaffold(
     Modifier.fillMaxSize(),
@@ -84,10 +87,18 @@ fun Page(
                 {
                     // Sur deux lignes, un texte plus petit tient dans la hauteur de la barre
                     val style = if (titleLines > 1) MaterialTheme.typography.titleMedium else LocalTextStyle.current
-                    Text(title, maxLines = titleLines, overflow = TextOverflow.Ellipsis, style = style)
+                    Column {
+                        Text(title, maxLines = titleLines, overflow = TextOverflow.Ellipsis, style = style)
+                        if (note != null) Text(
+                            note, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
                 },
                 navigationIcon = { if (back != null) IconAction(R.drawable.ic_back, stringResource(R.string.back), back) },
                 actions = actions,
+                // La ligne en plus doit tenir aussi quand la personne agrandit les textes de son téléphone
+                expandedHeight = TopAppBarDefaults.TopAppBarExpandedHeight.let { if (note == null) it else maxOf(it, with(LocalDensity.current) { 72.sp.toDp() }) },
                 colors = TopAppBarDefaults.topAppBarColors(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surface),
             )
             Offline(model)

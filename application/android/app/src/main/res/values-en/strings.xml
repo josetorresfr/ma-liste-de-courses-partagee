@@ -116,6 +116,7 @@
     <string name="household">Household</string>
     <string name="you">%1$s (you)</string>
     <string name="administrator">Administrator</string>
+    <string name="administrator_of">Administrator of the %1$s household</string>
     <string name="make_administrator">Make administrator</string>
     <string name="remove_member">Remove from the household</string>
     <string name="invite">Invite someone</string>

@@ -37,6 +37,7 @@ import fr.josetorres.listecourses.Household
 import fr.josetorres.listecourses.Item
 import fr.josetorres.listecourses.MAX_NAME
 import fr.josetorres.listecourses.MainViewModel
+import fr.josetorres.listecourses.Me
 import fr.josetorres.listecourses.R
 import fr.josetorres.listecourses.ShoppingList
 import fr.josetorres.listecourses.day
@@ -44,11 +45,12 @@ import fr.josetorres.listecourses.month
 import fr.josetorres.listecourses.plain
 
 @Composable
-fun HomeScreen(model: MainViewModel, household: Household, open: (String) -> Unit, go: (String) -> Unit) {
+fun HomeScreen(model: MainViewModel, me: Me, household: Household, open: (String) -> Unit, go: (String) -> Unit) {
     val lists = model.lists.orEmpty().filter { it.archivedAt == null }
     var creating by rememberSaveable { mutableStateOf(false) }
     Page(
         model, stringResource(R.string.home_title, household.name), titleLines = 2,
+        note = if (me.administrator) stringResource(R.string.administrator) else null,
         actions = {
             IconAction(R.drawable.ic_history, stringResource(R.string.history)) { go("history") }
             Menu(stringResource(R.string.other_screens), stringResource(R.string.household) to { go("household") }, stringResource(R.string.settings) to { go("settings") })

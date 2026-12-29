@@ -210,6 +210,7 @@ fun SettingsScreen(model: MainViewModel, me: Me, back: () -> Unit) {
     val close = { asking = null }
     Form(model, stringResource(R.string.settings), back) {
         Text(me.name, style = MaterialTheme.typography.headlineSmall)
+        if (me.administrator) Text(stringResource(R.string.administrator_of, me.household?.name.orEmpty()))
         Text(stringResource(R.string.name_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         LanguageSettings(model)

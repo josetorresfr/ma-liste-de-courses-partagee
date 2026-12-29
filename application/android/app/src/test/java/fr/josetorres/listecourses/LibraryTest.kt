@@ -280,4 +280,14 @@ class LibraryTest {
         assertEquals(listOf("Lait"), items().map { it.name })
         assertEquals(listOf("/changes?since=3&epoch=e1", "/changes?since=0&epoch=e1"), server.asked.takeLast(2))
     }
+
+    @Test
+    fun `seul l'administrateur du foyer est reconnu comme tel`() {
+        val json = me("marie", "h1")
+        val paul = JSONObject().put("id", "paul").put("first_name", "Paul").put("administrator", false)
+        json.getJSONObject("household").getJSONArray("members").put(paul)
+        assertTrue(Me.of(json).administrator)
+        assertFalse("un autre membre l'est, pas Paul", Me.of(json.put("id", "paul")).administrator)
+        assertFalse("sans foyer", Me.of(me("marie", null)).administrator)
+    }
 }

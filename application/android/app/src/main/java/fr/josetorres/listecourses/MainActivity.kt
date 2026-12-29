@@ -100,6 +100,6 @@ private fun Screens(model: MainViewModel) {
         screen == "history" -> HistoryScreen(model, ::back) { opened = it }
         screen == "household" -> HouseholdScreen(model, me, ::back)
         screen == "settings" -> SettingsScreen(model, me, ::back)
-        else -> HomeScreen(model, me.household, { opened = it }) { screen = it }
+        else -> HomeScreen(model, me, me.household, { opened = it }) { screen = it }
     }
 }
