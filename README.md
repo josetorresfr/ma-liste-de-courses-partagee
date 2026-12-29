@@ -17,7 +17,7 @@
 [![Keycloak](https://img.shields.io/badge/comptes-Keycloak-4D4D4D?logo=keycloak&logoColor=white)](application/keycloak)
 [![OpenStreetMap](https://img.shields.io/badge/magasins-OpenStreetMap-6A9A3B?logo=openstreetmap&logoColor=white)](https://www.openstreetmap.org/copyright)
 
-[L'histoire](#lhistoire) · [Fonctions](#ce-que-fait-lapplication) · [Démarrer](#démarrer) · [Documentation](#documentation) · [Images Docker](#images-docker-hub)
+[L'histoire](#lhistoire) · [Fonctions](#ce-que-fait-lapplication) · [Déployer](#déployer-votre-serveur-depuis-docker-hub) · [Documentation](#documentation) · [Images Docker](#images-docker-hub)
 
 <img src="docs/images/rayon.jpg" alt="Rayon frais d'un supermarché" width="100%">
 
@@ -64,9 +64,9 @@ Les notifications sur Android demandent de [régler Firebase](deploy/README.md#n
 
 <br clear="right">
 
-## Démarrer
+## Essayer depuis le code
 
-Il faut Docker avec Compose, et Python 3.
+Pour construire vous-même les images. Il faut Docker avec Compose, et Python 3.
 
 ```bash
 cd deploy
@@ -75,6 +75,92 @@ docker compose up -d --build
 ```
 
 Le site répond sur <http://localhost:8096>. L'inscription est fermée : [créez d'abord un compte](deploy/README.md#créer-un-compte). Le même guide explique l'installation sur un serveur, en HTTPS.
+
+## Déployer votre serveur depuis Docker Hub
+
+L'API et le site sont déjà construits sur Docker Hub : votre serveur les télécharge, sans rien compiler. Le dépôt reste nécessaire, car il contient la composition Docker et les réglages de la connexion.
+
+### 1. Préparer le serveur
+
+- Un serveur Linux **x86-64** : les images ne sont pas publiées pour ARM (Raspberry Pi, par exemple). Prévoyez 4 Go de mémoire, car l'import des magasins en prend 2 pendant une demi-minute.
+- [Docker Engine](https://docs.docker.com/engine/install/) avec Compose 2.24 ou plus récent, Git et Python 3.
+- Un nom de domaine qui pointe vers le serveur, par exemple `courses.example.org`.
+- Les ports 80 et 443 ouverts et libres : Caddy s'en sert pour obtenir le certificat HTTPS.
+
+### 2. Créer les réglages
+
+Remplacez l'adresse par la vôtre, sans barre à la fin :
+
+```bash
+git clone https://github.com/josetorresfr/ma-liste-de-courses-partagee.git
+cd ma-liste-de-courses-partagee/deploy
+python3 init_env.py https://courses.example.org --docker-hub
+```
+
+Le fichier `.env` est créé avec des mots de passe aléatoires. Il choisit aussi les images de Docker Hub, à la version du fichier `VERSION`. **Gardez-en une copie en lieu sûr et ne le publiez jamais.**
+
+| Votre cas | Changement |
+| --- | --- |
+| Le serveur a déjà un proxy HTTPS | Ajoutez `--existing-proxy`, puis envoyez le domaine vers `127.0.0.1:8096` en transmettant `Host` et `X-Forwarded-Proto` |
+| Vous n'habitez pas en Île-de-France | Dans `.env`, mettez votre région dans `STORE_REGIONS`, avec son nom chez [Geofabrik](https://download.geofabrik.de/europe/france.html) |
+| Vous voulez seulement essayer sur votre PC | Lancez `python init_env.py --docker-hub`, sans adresse : le site répondra sur <http://localhost:8096> |
+
+### 3. Démarrer
+
+```bash
+docker compose pull
+docker compose up -d
+docker compose ps
+```
+
+Le premier démarrage prend une à deux minutes. Tous les services doivent être `Up`, et ceux qui ont un contrôle `healthy`. `keycloak-setup` n'apparaît plus une fois son travail fini : c'est normal.
+
+### 4. Créer les comptes
+
+L'inscription est fermée : vous créez vous-même chaque compte dans la console Keycloak, accessible seulement depuis le serveur. Depuis votre PC, ouvrez un tunnel :
+
+```bash
+ssh -L 8196:127.0.0.1:8196 utilisateur@courses.example.org
+```
+
+1. Ouvrez <http://127.0.0.1:8196/auth/admin/>. L'identifiant est `admin`, et le mot de passe est la valeur de `KEYCLOAK_ADMIN_PASSWORD` dans `.env`.
+2. Choisissez le realm `listecourses`, puis **Users** et **Add user** : donnez un identifiant et un prénom.
+3. Dans l'onglet **Credentials**, donnez un mot de passe d'au moins 8 caractères en laissant **Temporary** activé. La personne choisira le sien à la première connexion.
+
+### 5. Ouvrir votre foyer
+
+1. Connectez-vous à `https://courses.example.org` et créez votre foyer.
+2. Invitez les autres membres avec le code que donne l'application.
+3. Fermez ensuite la création de foyers : mettez `ALLOW_NEW_HOUSEHOLDS=false` dans `.env`, puis relancez `docker compose up -d`.
+
+Pour l'application Android, [construisez-la](application/android/README.md) avec l'adresse de votre serveur. Le site fonctionne sans elle, sur téléphone aussi. Les notifications des navigateurs sont prêtes ; celles d'Android demandent de [régler Firebase](deploy/README.md#notifications).
+
+### Mettre à jour
+
+Faites d'abord une sauvegarde. Dans `.env`, remplacez ensuite `LC_VERSION` par la [version voulue](https://hub.docker.com/r/josetorrescourriel/listecourses-api/tags), la même pour les deux images, puis :
+
+```bash
+git pull
+docker compose pull
+docker compose up -d
+```
+
+### Sauvegarder
+
+```bash
+docker compose exec -T postgres pg_dumpall -U postgres > sauvegarde.sql
+```
+
+Ce fichier contient les listes et les comptes. Gardez-le hors du serveur, avec une copie de `.env`. **`docker compose down -v` efface toutes les données.**
+
+### En cas de problème
+
+| Symptôme | À vérifier |
+| --- | --- |
+| Pas de certificat HTTPS | Le domaine pointe vers le serveur et les ports 80 et 443 sont ouverts : `docker compose logs caddy` |
+| Le site ne répond pas | L'état des services avec `docker compose ps`, puis `docker compose logs keycloak api` |
+| Aucun magasin reconnu | L'import et la région choisie : `docker compose logs worker` |
+| Docker construit les images au lieu de les télécharger | Le `.env` a été créé sans `--docker-hub` : ajoutez-y `LC_VERSION=1.0.0`, `COMPOSE_PATH_SEPARATOR=:` et `COMPOSE_FILE=compose.yaml:compose.hub.yaml`, une ligne chacun |
 
 ## Documentation
 
@@ -108,14 +194,14 @@ Le site répond sur <http://localhost:8096>. L'inscription est fermée : [créez
 | [`josetorrescourriel/listecourses-api`](https://hub.docker.com/r/josetorrescourriel/listecourses-api) | API et import des magasins |
 | [`josetorrescourriel/listecourses-web`](https://hub.docker.com/r/josetorrescourriel/listecourses-web) | nginx et le site |
 
-`deploy/compose.yaml` construit toujours les images sur place et n'utilise pas celles de Docker Hub.
+Pour les utiliser, suivez [la notice de déploiement](#déployer-votre-serveur-depuis-docker-hub). Sans l'option `--docker-hub`, `deploy/compose.yaml` construit les images sur place.
 
 <details>
 <summary><b>Publier une nouvelle version</b></summary>
 
 `publier-images.ps1` teste, construit puis publie les deux images. Il demande Docker Desktop, Node.js 24 et Git pour Windows, tous les changements enregistrés dans Git, et `docker login` fait une fois.
 
-Le numéro de version est dans le fichier `VERSION`. Une version publiée ne change plus : pour en publier une nouvelle, changez ce numéro, faites un commit, puis lancez le script.
+Le numéro du fichier `VERSION` devient le tag des deux images, publiées aussi sous `latest`. Une version publiée ne change plus : pour en publier une nouvelle, changez ce numéro, faites un commit, puis lancez le script.
 
 ```powershell
 .\publier-images.ps1 -Essai   # teste et construit, ne publie rien

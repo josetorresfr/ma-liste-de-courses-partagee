@@ -1,0 +1,11 @@
+# Prend l'API et le site sur Docker Hub au lieu de les construire. S'ajoute à compose.yaml :
+# `init_env.py --docker-hub` écrit dans .env les réglages COMPOSE_FILE et LC_VERSION.
+services:
+  edge:
+    image: josetorrescourriel/listecourses-web:${LC_VERSION:?absent de .env, voir README.md}
+    build: !reset null
+  api:
+    image: josetorrescourriel/listecourses-api:${LC_VERSION:?absent de .env, voir README.md}
+    build: !reset null
+  worker:
+    image: josetorrescourriel/listecourses-api:${LC_VERSION:?absent de .env, voir README.md}

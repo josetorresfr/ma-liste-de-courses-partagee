@@ -1,6 +1,6 @@
 # Installer le serveur
 
-Il faut Docker avec Compose, et Python 3.
+Il faut Docker avec Compose, et Python 3. Pour télécharger les images au lieu de les construire, ajoutez `--docker-hub` à `init_env.py` et retirez `--build` : voir [la notice complète](../README.md#déployer-votre-serveur-depuis-docker-hub).
 
 ## Sur un PC de développement
 
