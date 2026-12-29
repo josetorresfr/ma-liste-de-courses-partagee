@@ -48,7 +48,7 @@ fun HomeScreen(model: MainViewModel, household: Household, open: (String) -> Uni
     val lists = model.lists.orEmpty().filter { it.archivedAt == null }
     var creating by rememberSaveable { mutableStateOf(false) }
     Page(
-        model, household.name,
+        model, stringResource(R.string.home_title, household.name), titleLines = 2,
         actions = {
             IconAction(R.drawable.ic_history, stringResource(R.string.history)) { go("history") }
             Menu(stringResource(R.string.other_screens), stringResource(R.string.household) to { go("household") }, stringResource(R.string.settings) to { go("settings") })

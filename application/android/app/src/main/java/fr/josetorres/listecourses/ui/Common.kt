@@ -18,6 +18,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -73,13 +74,18 @@ fun Page(
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
     button: @Composable () -> Unit = {},
     bottom: @Composable () -> Unit = {},
+    titleLines: Int = 1,
     content: @Composable (PaddingValues) -> Unit,
 ) = Scaffold(
     Modifier.fillMaxSize(),
     topBar = {
         Column {
             TopAppBar(
-                { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                {
+                    // Sur deux lignes, un texte plus petit tient dans la hauteur de la barre
+                    val style = if (titleLines > 1) MaterialTheme.typography.titleMedium else LocalTextStyle.current
+                    Text(title, maxLines = titleLines, overflow = TextOverflow.Ellipsis, style = style)
+                },
                 navigationIcon = { if (back != null) IconAction(R.drawable.ic_back, stringResource(R.string.back), back) },
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surface),
