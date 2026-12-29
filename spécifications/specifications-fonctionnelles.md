@@ -62,7 +62,7 @@ Chaque règle porte un code, repris dans les critères de recette.
 ### Foyer
 
 - **FOY-1** : après sa première connexion, l’utilisateur crée un foyer ou en rejoint un.
-- **FOY-2** : l’administrateur génère un code d’invitation à usage unique, valable 7 jours, et l’envoie par l’application de son choix.
+- **FOY-2** : l’administrateur génère un code d’invitation de 4 chiffres, nouveau à chaque invitation, à usage unique et valable une heure, et l’envoie par l’application de son choix.
 - **FOY-3** : un utilisateur appartient à un seul foyer à la fois.
 - **FOY-4** : un membre retiré perd l’accès aux listes dès que son téléphone se reconnecte.
 

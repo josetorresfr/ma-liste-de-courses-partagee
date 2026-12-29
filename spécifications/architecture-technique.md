@@ -96,10 +96,10 @@ Les écrans du site React, la recherche par assistant IA, le partage de liens et
 
 | Table du serveur | Contenu principal |
 | --- | --- |
-| `users` | Identifiant Keycloak (`sub`), prénom, langue choisie, préférences de notification |
+| `users` | Identifiant Keycloak (`sub`), prénom, langue choisie, préférences de notification, codes d’invitation refusés |
 | `households` | Nom, révision, administrateur |
 | `members` | Utilisateur et foyer ; **unicité sur l’utilisateur** (FOY-3) |
-| `invitations` | Empreinte du code, expiration à 7 jours, date d’utilisation |
+| `invitations` | Code de 4 chiffres, expiration à une heure, date d’utilisation |
 | `lists` | Nom, auteur, création, archivage (automatique ou non), suppression, révision |
 | `items` | Nom, quantité, note, auteur, état, révision ; achat : opération d’origine, acheteur, date, magasin, origine du magasin |
 | `operations` | Identifiants déjà traités et leur résultat, pour ne rien appliquer deux fois |
@@ -241,7 +241,7 @@ Vers un téléphone Android, le texte (prénom, article, liste) transite par Goo
 | Création d’un compte (CPT-1, CPT-2) | Par l’administrateur, dans la console Keycloak : identifiant, prénom et mot de passe temporaire, à remplacer à la première connexion |
 | Mot de passe oublié (CPT-3) | Nouveau mot de passe temporaire donné dans la console. Aucun e-mail n’est envoyé |
 | Session (CPT-4) | Jeton hors ligne valable 365 jours sans usage, renouvelé à chaque utilisation |
-| Invitation (FOY-2) | Code aléatoire dont seule l’empreinte est conservée ; tentatives limitées |
+| Invitation (FOY-2) | Code aléatoire de 4 chiffres, valable une heure pour une seule personne, jamais redonné pendant ce temps. Un code court se devine : 5 erreurs par personne et par heure, 10 invitations par foyer et par heure |
 | Retrait (FOY-4) | L’API refuse aussitôt l’accès ; à la reconnexion, le téléphone efface sa copie |
 | Adresse du serveur | Inscrite dans l’application, contrairement à SaveForDidine où elle se saisit |
 
@@ -272,7 +272,7 @@ Toutes les routes commencent par `/api/v1` et exigent un jeton, sauf mention con
 
 - HTTPS uniquement ; la version publiée de l’application refuse le HTTP simple.
 - Chaque requête est limitée au foyer du jeton. Une donnée d’un autre foyer répond « introuvable ».
-- Conteneurs sans privilèges ; base sans port publié ; console Keycloak accessible par tunnel SSH seulement.
+- Conteneurs sans privilèges ; base sans port publié ; console Keycloak fermée à Internet par défaut, ouverte sur `/auth/admin/` si `ADMIN_URL` est rempli.
 - Secrets dans `.env`, dont la clé de compte de service Firebase et celle du Web Push. Clé de signature de l’APK hors du dépôt.
 - Journaux sans jeton, nom d’article ni position.
 - Aucune sauvegarde de l’application vers Google (`allowBackup="false"`).

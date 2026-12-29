@@ -1,13 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from conftest import OTHER_KEY, token
 
-from listecourses.db import Base, Invitation, session_factory
-from listecourses.households import now
+from listecourses.db import Base, Invitation, User, session_factory
+from listecourses.households import MAX_FAILURES, MAX_INVITATIONS, now
 from listecourses.settings import get_settings
 
 
@@ -68,8 +68,56 @@ def test_code_works_once_and_forgives_its_typing(people):
     marie, paul, zoe = people
     home(marie)
     code = marie("POST", "/household/invitations", 201)["code"]
-    paul("POST", "/household/join", code=f" {code[:5].lower()}-{code[5:]} ")
+    assert len(code) == 4 and code.isdecimal()
+    paul("POST", "/household/join", code=f" {code[:2]}-{code[2:]} ")
     assert zoe("POST", "/household/join", 404, code=code)["code"] == "INVITATION_INVALID"
+
+
+def test_each_invitation_has_its_own_code_for_an_hour(people):
+    marie, paul, zoe = people
+    home(marie)
+    first, second = (marie("POST", "/household/invitations", 201) for _ in range(2))
+    assert first["code"] != second["code"]
+    left = datetime.fromisoformat(second["expires_at"]) - now()
+    assert timedelta(minutes=59) < left <= timedelta(hours=1)
+    paul("POST", "/household/join", code=second["code"])
+    zoe("POST", "/household/join", code=first["code"])
+
+
+def test_a_code_is_given_again_only_after_it_expires(people, monkeypatch):
+    marie, paul, zoe = people
+    draws = iter([7, 7, 42, 7])
+    monkeypatch.setattr("listecourses.households.secrets.randbelow", lambda _: next(draws))
+    home(marie, paul)
+    # Utilisé, mais encore dans son heure : un autre code est tiré
+    assert marie("POST", "/household/invitations", 201)["code"] == "0042"
+    with session_factory().begin() as db:
+        db.query(Invitation).update({"expires_at": now() - timedelta(seconds=1)})
+    assert marie("POST", "/household/invitations", 201)["code"] == "0007"
+    zoe("POST", "/household/join", code="0007")
+
+
+def test_guessing_is_limited(people):
+    marie, paul, zoe = people
+    home(marie)
+    code = marie("POST", "/household/invitations", 201)["code"]
+    wrong = f"{(int(code) + 1) % 10_000:04}"
+    for _ in range(MAX_FAILURES):
+        paul("POST", "/household/join", 404, code=wrong)
+    assert paul("POST", "/household/join", 403, code=code)["code"] == "TOO_MANY_ATTEMPTS"
+    # Les autres ne sont pas gênés, et l'attente a une fin
+    zoe("POST", "/household/join", code=code)
+    with session_factory().begin() as db:
+        db.query(User).update({"join_failed_at": now() - timedelta(hours=1)})
+    paul("POST", "/household/join", code=marie("POST", "/household/invitations", 201)["code"])
+
+
+def test_invitations_are_limited(people):
+    marie, *_ = people
+    home(marie)
+    for _ in range(MAX_INVITATIONS):
+        marie("POST", "/household/invitations", 201)
+    assert marie("POST", "/household/invitations", 403)["code"] == "TOO_MANY_ATTEMPTS"
 
 
 def test_expired_code(people):

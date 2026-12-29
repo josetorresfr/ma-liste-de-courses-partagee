@@ -117,13 +117,9 @@ Le premier démarrage prend une à deux minutes. Tous les services doivent être
 
 ### 4. Créer les comptes
 
-L'inscription est fermée : vous créez vous-même chaque compte dans la console Keycloak, accessible seulement depuis le serveur. Depuis votre PC, ouvrez un tunnel :
+L'inscription est fermée : vous créez vous-même chaque compte dans la console Keycloak. Pour l'ouvrir sur Internet, mettez `ADMIN_URL=https://courses.example.org/auth` dans `.env`, puis relancez `docker compose up -d`. Ajoutez ensuite un code à usage unique au compte administrateur.
 
-```bash
-ssh -L 8196:127.0.0.1:8196 utilisateur@courses.example.org
-```
-
-1. Ouvrez <http://127.0.0.1:8196/auth/admin/>. L'identifiant est `admin`, et le mot de passe est la valeur de `KEYCLOAK_ADMIN_PASSWORD` dans `.env`.
+1. Ouvrez `https://courses.example.org/auth/admin/`. L'identifiant est `admin`, et le mot de passe est la valeur de `KEYCLOAK_ADMIN_PASSWORD` dans `.env`.
 2. Choisissez le realm `listecourses`, puis **Users** et **Add user** : donnez un identifiant et un prénom.
 3. Dans l'onglet **Credentials**, donnez un mot de passe d'au moins 8 caractères en laissant **Temporary** activé. La personne choisira le sien à la première connexion.
 

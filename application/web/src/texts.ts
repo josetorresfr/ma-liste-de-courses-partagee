@@ -3,6 +3,8 @@
 import { language, t } from "./i18n";
 
 export const MAX_NAME = 50;
+/** Chiffres d'un code d'invitation (FOY-2). */
+export const CODE_LENGTH = 4;
 export const MAX_ITEM = 100;
 export const MAX_QUANTITY = 20;
 export const MAX_NOTE = 200;

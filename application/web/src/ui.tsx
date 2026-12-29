@@ -152,9 +152,9 @@ export function AskName({ title, action, max, start = "", close, named }: { titl
   );
 }
 
-export const Field = ({ label, value, change, max, autoFocus }: { label: string; value: string; change: (text: string) => void; max: number; autoFocus?: boolean }) => (
+export const Field = ({ label, value, change, max, autoFocus, digits }: { label: string; value: string; change: (text: string) => void; max: number; autoFocus?: boolean; digits?: boolean }) => (
   <label className="field"><span>{label}</span>
-    <input value={value} maxLength={max} autoFocus={autoFocus} autoComplete="off" onChange={(e) => change(e.target.value)} />
+    <input value={value} maxLength={max} autoFocus={autoFocus} autoComplete="off" inputMode={digits ? "numeric" : undefined} onChange={(e) => change(e.target.value)} />
   </label>
 );
 
