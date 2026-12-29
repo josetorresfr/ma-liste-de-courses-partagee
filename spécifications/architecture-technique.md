@@ -272,7 +272,7 @@ Toutes les routes commencent par `/api/v1` et exigent un jeton, sauf mention con
 
 - HTTPS uniquement ; la version publiée de l’application refuse le HTTP simple.
 - Chaque requête est limitée au foyer du jeton. Une donnée d’un autre foyer répond « introuvable ».
-- Conteneurs sans privilèges ; base sans port publié ; console Keycloak accessible par tunnel SSH seulement.
+- Conteneurs sans privilèges ; base sans port publié ; console Keycloak fermée à Internet par défaut, ouverte sur `/auth/admin/` si `ADMIN_URL` est rempli.
 - Secrets dans `.env`, dont la clé de compte de service Firebase et celle du Web Push. Clé de signature de l’APK hors du dépôt.
 - Journaux sans jeton, nom d’article ni position.
 - Aucune sauvegarde de l’application vers Google (`allowBackup="false"`).
