@@ -37,7 +37,7 @@ function Screens() {
       <Empty title={t("listMissing")} hint={t(offline ? "listMissingOffline" : "listMissingDeleted")} />
     </Page>;
   }
-  return <Home household={me.household!} />;
+  return <Home me={me} />;
 }
 
 function Welcome() {

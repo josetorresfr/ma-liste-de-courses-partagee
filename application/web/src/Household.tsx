@@ -149,6 +149,7 @@ export function Settings({ me }: { me: Me }) {
       <div className="form">
         {error}
         <h2>{me.first_name}</h2>
+        {isAdministrator(me) && <p>{t("administratorOf", { name: me.household!.name })}</p>}
         <p className="muted">{t("nameHint")}</p>
         <hr /><h2>{t("language")}</h2><LanguageChoice choose={(l) => work(() => speak(l))} />
         <hr /><LocationSettings />

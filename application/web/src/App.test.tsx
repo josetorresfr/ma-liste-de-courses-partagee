@@ -175,3 +175,21 @@ test("la langue du compte passe avant celle du navigateur", async () => {
   await open();
   await screen.findByText("No current list");
 });
+
+test("l'accueil et les réglages disent qui est administrateur", async () => {
+  await open();
+  await screen.findByText("Administrateur");
+  await click("Autres écrans");
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Réglages" }));
+  await screen.findByText("Administrateur du foyer Maison");
+});
+
+test("un simple membre ne voit pas la mention d'administrateur", async () => {
+  server.household = { ...HOME, members: [{ id: "marie", first_name: "Marie", administrator: false }, { id: "paul", first_name: "Paul", administrator: true }] };
+  await open();
+  await click("Autres écrans");
+  expect(screen.queryByText(/Administrateur/)).toBeNull();
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Réglages" }));
+  await screen.findByRole("heading", { name: "Réglages" });
+  expect(screen.queryByText(/Administrateur/)).toBeNull();
+});

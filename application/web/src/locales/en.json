@@ -124,6 +124,7 @@
   "household": "Household",
   "you": "{{name}} (you)",
   "administrator": "Administrator",
+  "administratorOf": "Administrator of the {{name}} household",
   "makeAdministrator": "Make administrator",
   "removeMember": "Remove from the household",
   "invite": "Invite someone",

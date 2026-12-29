@@ -124,6 +124,7 @@
   "household": "Foyer",
   "you": "{{name}} (vous)",
   "administrator": "Administrateur",
+  "administratorOf": "Administrateur du foyer {{name}}",
   "makeAdministrator": "Désigner administrateur",
   "removeMember": "Retirer du foyer",
   "invite": "Inviter une personne",

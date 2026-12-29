@@ -2,17 +2,18 @@ import { useState } from "react";
 import { act, useView } from "./engine";
 import { AlertIntroduction } from "./Household";
 import { t } from "./i18n";
-import { archive, createList, deleteList, itemsOf, lists, renameList, type Household, type Item, type ShoppingList } from "./library";
+import { archive, createList, deleteList, isAdministrator, itemsOf, lists, renameList, type Item, type Me, type ShoppingList } from "./library";
 import { StoreLogo } from "./Stores";
 import { day, MAX_NAME, month, plain } from "./texts";
 import { AskName, Confirm, Empty, go, goBack, Icon, IconButton, Menu, Page } from "./ui";
 
-export function Home({ household }: { household: Household }) {
+export function Home({ me }: { me: Me }) {
+  const household = me.household!;
   const { state } = useView();
   const [creating, setCreating] = useState(false);
   const active = lists(state).filter((l) => l.archivedAt === null);
   return (
-    <Page title={t("homeTitle", { name: household.name })} home actions={<>
+    <Page title={t("homeTitle", { name: household.name })} note={isAdministrator(me) && t("administrator")} home actions={<>
       <IconButton icon="history" label={t("history")} onClick={() => go("/historique")} />
       <Menu label={t("otherScreens")} actions={[[t("household"), () => go("/foyer")], [t("settings"), () => go("/reglages")]]} />
     </>}>
