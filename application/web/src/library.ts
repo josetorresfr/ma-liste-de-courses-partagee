@@ -2,10 +2,12 @@
 // voit aussitôt et n'est jamais perdue (GEN-2, HLG-2). La copie contient ce que dit le serveur, plus les actions en
 // attente, rejouées par `apply` après chaque réception. Mêmes règles que Library.kt et operations.py.
 
+import { t, type Language } from "./i18n";
+
 export interface Member { id: string; first_name: string; administrator: boolean }
 export interface Household { id: string; name: string; members: Member[] }
 export interface Wanted { lists: boolean; items: boolean; purchases: boolean }
-export interface Me { id: string; first_name: string; household: Household | null; notifications: Wanted }
+export interface Me { id: string; first_name: string; household: Household | null; notifications: Wanted; language: Language | null }
 
 export interface Shop { id: string | null; brand: string | null; name: string; commune: string | null; address: string | null }
 
@@ -34,7 +36,11 @@ export interface Operation {
   store?: Shop | null; manual?: boolean; base?: number;
 }
 
-export interface Choices { location: boolean; locationAccepted: boolean; locationExplained: boolean; alertsExplained: boolean }
+export interface Choices {
+  location: boolean; locationAccepted: boolean; locationExplained: boolean; alertsExplained: boolean;
+  /** Sans choix, celle du navigateur. */
+  language?: Language;
+}
 
 export interface State {
   me: Me | null;
@@ -231,6 +237,8 @@ export const clear = (s: State) => Object.assign(s, { ...empty(), choices: s.cho
 export function know(s: State, me: Me) {
   if (s.me && (s.me.id !== me.id || s.me.household?.id !== me.household?.id)) clear(s);
   s.me = me;
+  // Gardée après la déconnexion : la personne suivante ne lit peut-être que celle-là
+  if (me.language) s.choices.language = me.language;
 }
 
 /** Les actions envoyées, et ce que le serveur en a fait. */
@@ -277,9 +285,12 @@ export function received(s: State, page: Changes): boolean {
 export function noticeText(s: State, { target, kind }: Notice): string | null {
   const item = s.items[target];
   const list = s.lists[target];
-  if (kind === "DOUBLE") return item ? `${item.buyerName ?? "Quelqu'un"} avait déjà acheté « ${item.name} » : vous l'avez peut-être en double.` : null;
-  if (kind === "NOT_DELETED") return item ? `« ${item.name} » n'est pas supprimé : ${item.buyerName ?? "quelqu'un"} l'a acheté entre-temps.` : null;
+  if (kind === "DOUBLE" || kind === "NOT_DELETED") {
+    if (!item) return null;
+    const { name, buyerName: buyer } = item;
+    if (kind === "DOUBLE") return buyer ? t("noticeDouble", { buyer, name }) : t("noticeDoubleSomeone", { name });
+    return buyer ? t("noticeNotDeleted", { buyer, name }) : t("noticeNotDeletedSomeone", { name });
+  }
   if (!list) return null;
-  if (kind === "LIST_CHANGED") return `« ${list.name} » n'est pas supprimée : un article vient d'y être ajouté.`;
-  return `« ${list.name} » n'est pas supprimée : un article y a été acheté. Vous pouvez l'archiver.`;
+  return t(kind === "LIST_CHANGED" ? "noticeListChanged" : "noticeListPurchases", { name: list.name });
 }

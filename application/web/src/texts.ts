@@ -1,5 +1,7 @@
 // Les mêmes règles que l'application Android (Texts.kt)
 
+import { language, t } from "./i18n";
+
 export const MAX_NAME = 50;
 export const MAX_ITEM = 100;
 export const MAX_QUANTITY = 20;
@@ -23,7 +25,10 @@ export function oneMore(quantity: string | null): string {
   return (Number(number) + 1 + quantity.slice(number.length)).slice(0, MAX_QUANTITY);
 }
 
-const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("fr-FR", options);
+function format(options: Intl.DateTimeFormatOptions) {
+  const formats = { fr: new Intl.DateTimeFormat("fr-FR", options), en: new Intl.DateTimeFormat("en-GB", options) };
+  return (millis: number) => formats[language()].format(millis);
+}
 const HOUR = format({ hour: "2-digit", minute: "2-digit" });
 const DAY = format({ day: "numeric", month: "long" });
 const DAY_YEAR = format({ day: "numeric", month: "long", year: "numeric" });
@@ -32,10 +37,10 @@ const MONTH = format({ month: "long", year: "numeric" });
 export const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
 
 export const day = (millis: number, now = Date.now()) =>
-  (new Date(millis).getFullYear() === new Date(now).getFullYear() ? DAY : DAY_YEAR).format(millis);
+  (new Date(millis).getFullYear() === new Date(now).getFullYear() ? DAY : DAY_YEAR)(millis);
 
 /** « 14:32 » aujourd'hui, « 24 décembre à 14:32 » avant, avec l'année si ce n'est pas la nôtre. */
 export const moment = (millis: number, now = Date.now()) =>
-  sameDay(millis, now) ? HOUR.format(millis) : `${day(millis, now)} à ${HOUR.format(millis)}`;
+  sameDay(millis, now) ? HOUR(millis) : t("dayAt", { day: day(millis, now), hour: HOUR(millis) });
 
-export const month = (millis: number) => capital(MONTH.format(millis));
+export const month = (millis: number) => capital(MONTH(millis));

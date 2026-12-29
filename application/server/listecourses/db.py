@@ -3,7 +3,17 @@ from collections.abc import Iterator
 from datetime import datetime
 from functools import lru_cache
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, String, Uuid, create_engine, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Uuid,
+    create_engine,
+    func,
+)
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
@@ -18,11 +28,14 @@ class User(Base):
     """Lien avec un compte Keycloak. Ni e-mail ni mot de passe ici."""
 
     __tablename__ = "users"
+    __table_args__ = (CheckConstraint("language IN ('fr', 'en')", name="users_language_check"),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, server_default=func.gen_random_uuid())
     sub: Mapped[str] = mapped_column(String(255), unique=True)
     #: visible par les autres membres du foyer
     first_name: Mapped[str]
+    #: vide : celle de chaque appareil
+    language: Mapped[str | None] = mapped_column(String(2))
     #: notifications voulues, par type (NOT-6)
     notify_lists: Mapped[bool] = mapped_column(server_default="true")
     notify_items: Mapped[bool] = mapped_column(server_default="true")
@@ -135,6 +148,7 @@ class Device(Base):
     """Un téléphone ou un navigateur qui accepte les notifications. Il choisit son identifiant."""
 
     __tablename__ = "devices"
+    __table_args__ = (CheckConstraint("language IN ('fr', 'en')", name="devices_language_check"),)
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
@@ -143,6 +157,8 @@ class Device(Base):
     #: les clés d'un navigateur, absentes pour un téléphone
     p256dh: Mapped[str | None]
     auth: Mapped[str | None]
+    #: celle de ses notifications, si la personne n'en a pas choisi
+    language: Mapped[str | None] = mapped_column(String(2))
     updated_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

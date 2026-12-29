@@ -8,6 +8,8 @@ body {
   color: light-dark(#1c2f24, #e3eee6);
   font: 1.125rem/1.6 system-ui, sans-serif;
 }
+/* La page écrite dans l'autre langue */
+html:lang(fr) main:lang(en), html:lang(en) main:lang(fr) { display: none; }
 main { max-width: 32rem; padding: 1.5rem; }
 h1 { font-size: 1.75rem; line-height: 1.25; }
 a { color: light-dark(#2a6e45, #8fd6a8); }

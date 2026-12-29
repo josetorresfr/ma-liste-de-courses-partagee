@@ -41,7 +41,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
@@ -76,6 +78,8 @@ fun ListScreen(model: MainViewModel, list: ShoppingList, back: () -> Unit) {
     var choosing by rememberSaveable { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val words = LocalResources.current
+    val locale = locale()
 
     // Pas les noms des actions de Library : dans « model.act { … } », ces fonctions-ci passeraient avant elles
     fun typed(typed: String) {
@@ -90,7 +94,7 @@ fun ListScreen(model: MainViewModel, list: ShoppingList, back: () -> Unit) {
         scope.launch {
             snackbar.currentSnackbarData?.dismiss()
             val answer = withTimeoutOrNull(5_000) { // ART-6
-                snackbar.showSnackbar("« ${item.name} » supprimé", "Rétablir", duration = SnackbarDuration.Indefinite)
+                snackbar.showSnackbar(words.getString(R.string.item_deleted, item.name), words.getString(R.string.restore), duration = SnackbarDuration.Indefinite)
             }
             if (answer == SnackbarResult.ActionPerformed) model.act { restore(item.id) }
         }
@@ -110,7 +114,9 @@ fun ListScreen(model: MainViewModel, list: ShoppingList, back: () -> Unit) {
         before = archived
         if (!filed) return@LaunchedEffect
         snackbar.currentSnackbarData?.dismiss()
-        val answer = snackbar.showSnackbar("Tout est acheté : la liste rejoint l'historique.", "Annuler", duration = SnackbarDuration.Long)
+        val answer = snackbar.showSnackbar(
+            words.getString(R.string.all_bought_archived), words.getString(R.string.undo), duration = SnackbarDuration.Long,
+        )
         if (answer == SnackbarResult.ActionPerformed) model.act { reopen(list.id) }
     }
 
@@ -125,19 +131,19 @@ fun ListScreen(model: MainViewModel, list: ShoppingList, back: () -> Unit) {
         LazyColumn(Modifier.fillMaxSize().padding(padding), scroll, contentPadding = PaddingValues(bottom = 16.dp)) {
             item { Notices(model) }
             if (archived) item {
-                Banner("Archivée le ${day(list.archivedAt!!)}", "Réactiver") { model.act { reopen(list.id) } }
+                Banner(stringResource(R.string.archived_on, day(list.archivedAt!!, locale)), stringResource(R.string.reopen)) { model.act { reopen(list.id) } }
             } else if (all.isNotEmpty() && toBuy.isEmpty()) item {
-                Banner("Tout est acheté.", "Archiver la liste") { back(); model.act { archive(list.id) } } // Réactivée par quelqu'un
+                Banner(stringResource(R.string.all_bought), stringResource(R.string.archive_list)) { back(); model.act { archive(list.id) } } // Réactivée par quelqu'un
             }
             if (all.isEmpty()) item {
                 Empty(
-                    "Liste vide", if (archived) "Aucun article n'y a été ajouté." else "Ajoutez un premier article ci-dessous.",
+                    stringResource(R.string.empty_list), stringResource(if (archived) R.string.empty_list_archived else R.string.empty_list_hint),
                     Modifier.fillParentMaxHeight(0.6f),
                 )
             }
-            for ((title, items) in listOf("À acheter" to toBuy, "Achetés" to bought.sortedByDescending { it.boughtAt })) {
+            for ((title, items) in listOf(R.string.to_buy to toBuy, R.string.bought to bought.sortedByDescending { it.boughtAt })) {
                 if (items.isEmpty()) continue
-                item(title) { SectionTitle("$title (${items.size})") }
+                item(title) { SectionTitle(stringResource(title, items.size)) }
                 items(items, { it.id }) { item ->
                     ItemRow(
                         item, twin = !item.bought && names.getValue(plain(item.name)) > 1, fixed = archived,
@@ -169,10 +175,10 @@ fun ListScreen(model: MainViewModel, list: ShoppingList, back: () -> Unit) {
         val more = oneMore(twin.quantity)
         AlertDialog( // ART-3
             { same = null },
-            { TextButton({ same = null; model.act { edit(twin.id, twin.name, more, twin.note) } }) { Text("Mettre la quantité à $more") } },
-            dismissButton = { TextButton({ same = null; model.act { add(list.id, name) } }) { Text("Ajouter quand même") } },
-            title = { Text("« ${twin.name} » est déjà dans la liste") },
-            text = { Text(twin.quantity?.let { "Quantité actuelle : $it" } ?: "Sans quantité précisée.") },
+            { TextButton({ same = null; model.act { edit(twin.id, twin.name, more, twin.note) } }) { Text(stringResource(R.string.set_quantity, more)) } },
+            dismissButton = { TextButton({ same = null; model.act { add(list.id, name) } }) { Text(stringResource(R.string.add_anyway)) } },
+            title = { Text(stringResource(R.string.already_listed, twin.name)) },
+            text = { Text(twin.quantity?.let { stringResource(R.string.current_quantity, it) } ?: stringResource(R.string.no_quantity)) },
         )
     }
 }
@@ -203,7 +209,7 @@ private fun ItemRow(
             Modifier.weight(1f).heightIn(64.dp)
                 .combinedClickable(
                     enabled = !fixed || item.bought, role = if (fixed) Role.Button else Role.Checkbox,
-                    onLongClickLabel = "Voir le magasin", onLongClick = if (item.bought) store else null,
+                    onLongClickLabel = stringResource(R.string.store_see), onLongClick = if (item.bought) store else null,
                     onClick = if (fixed) store else toggle,
                 )
                 .semantics { toggleableState = if (item.bought) ToggleableState.On else ToggleableState.Off }
@@ -223,20 +229,20 @@ private fun ItemRow(
                 )
                 val details = listOfNotNull(
                     item.note,
-                    "Doublon possible".takeIf { twin }, // CNF-4
-                    item.boughtAt?.let { "${item.buyerName ?: "Ancien membre"}, ${moment(it)}" },
+                    stringResource(R.string.possible_double).takeIf { twin }, // CNF-4
+                    item.boughtAt?.let { "${item.buyerName ?: stringResource(R.string.former_member)}, ${moment(it, locale())}" },
                 )
                 for (text in details) Text(text, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                 if (item.bought) when {
                     item.store != null -> StoreMark(item.store)
                     else -> Text(
-                        if (searching) "Recherche du magasin…" else "Magasin non précisé",
+                        stringResource(if (searching) R.string.store_searching else R.string.store_unknown),
                         color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                     )
                 }
             }
         }
-        if (!fixed) IconAction(R.drawable.ic_edit, "Modifier ${item.name}", edit)
+        if (!fixed) IconAction(R.drawable.ic_edit, stringResource(R.string.edit_named, item.name), edit)
     }
 }
 
@@ -261,15 +267,16 @@ private fun AddBar(add: (String) -> Unit, say: (String) -> Unit) {
                 if (dictation.listening) dictation.partial else name, { name = it.take(MAX_ITEM) }, Modifier.weight(1f),
                 readOnly = dictation.listening, singleLine = true,
                 placeholder = {
-                    Text(if (dictation.ready) "Je vous écoute…" else if (dictation.listening) "Un instant…" else "Ajouter un article", maxLines = 1)
+                    val hint = if (dictation.ready) R.string.listening else if (dictation.listening) R.string.one_moment else R.string.add_item
+                    Text(stringResource(hint), maxLines = 1)
                 },
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
                 keyboardActions = KeyboardActions(onNext = { go() }),
             )
             if (dictation.available) FilledIconToggleButton(dictation.listening, { switch() }, Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_mic), if (dictation.listening) "Annuler l'écoute" else "Dicter un article")
+                Icon(painterResource(R.drawable.ic_mic), stringResource(if (dictation.listening) R.string.stop_listening else R.string.dictate))
             }
-            Button(::go, Modifier.heightIn(52.dp), name.isNotBlank() && !dictation.listening) { Icon(painterResource(R.drawable.ic_add), "Ajouter") }
+            Button(::go, Modifier.heightIn(52.dp), name.isNotBlank() && !dictation.listening) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add)) }
         }
     }
 }
@@ -282,15 +289,15 @@ private fun EditItem(item: Item, close: () -> Unit, delete: () -> Unit, store: (
     val words = KeyboardOptions(KeyboardCapitalization.Sentences)
     AlertDialog(
         close,
-        { TextButton({ save(name, quantity, note) }, enabled = name.isNotBlank()) { Text("Enregistrer") } },
-        dismissButton = { TextButton(delete) { Text("Supprimer", color = MaterialTheme.colorScheme.error) } },
-        title = { Text("Modifier l'article") },
+        { TextButton({ save(name, quantity, note) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(delete) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) } },
+        title = { Text(stringResource(R.string.edit_item)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(name, { name = it.take(MAX_ITEM) }, label = { Text("Nom") }, singleLine = true, keyboardOptions = words)
-                OutlinedTextField(quantity, { quantity = it.take(MAX_QUANTITY) }, label = { Text("Quantité") }, singleLine = true)
-                OutlinedTextField(note, { note = it.take(MAX_NOTE) }, label = { Text("Note") }, maxLines = 3, keyboardOptions = words)
-                if (item.bought) TextButton(store) { Text(if (item.store == null) "Choisir le magasin" else "Changer de magasin") }
+                OutlinedTextField(name, { name = it.take(MAX_ITEM) }, label = { Text(stringResource(R.string.name)) }, singleLine = true, keyboardOptions = words)
+                OutlinedTextField(quantity, { quantity = it.take(MAX_QUANTITY) }, label = { Text(stringResource(R.string.quantity)) }, singleLine = true)
+                OutlinedTextField(note, { note = it.take(MAX_NOTE) }, label = { Text(stringResource(R.string.note)) }, maxLines = 3, keyboardOptions = words)
+                if (item.bought) TextButton(store) { Text(stringResource(if (item.store == null) R.string.store_choose else R.string.store_change_long)) }
             }
         },
     )

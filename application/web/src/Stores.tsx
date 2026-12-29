@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { act, chooseStore, suggestions, useView } from "./engine";
 import { Search } from "./Home";
+import { t } from "./i18n";
 import { title, type Item, type Shop } from "./library";
 import { reply, sameTrip, type question } from "./places";
 import { Dialog, Field, Page } from "./ui";
@@ -33,15 +34,15 @@ const StoreRows = ({ shops, pick }: { shops: Shop[]; pick: (shop: Shop) => void 
 
 /** Nom complet et adresse (MAG-9), avec la correction (MAG-7). */
 export const StoreDialog = ({ item, close, change }: { item: Item; close: () => void; change: () => void }) => (
-  <Dialog title={item.store ? title(item.store) : "Magasin non précisé"} close={close} actions={<>
-    <button type="button" className="text" onClick={close}>Fermer</button>
-    <button type="button" className="text" onClick={change}>{item.store ? "Changer" : "Choisir le magasin"}</button>
+  <Dialog title={item.store ? title(item.store) : t("storeUnknown")} close={close} actions={<>
+    <button type="button" className="text" onClick={close}>{t("close")}</button>
+    <button type="button" className="text" onClick={change}>{t(item.store ? "storeChange" : "storeChoose")}</button>
   </>}>
     {item.store ? <>
       <StoreLogo shop={item.store} large />
-      <p>{item.store.address ?? "Adresse inconnue"}</p>
-      <p className="muted">{item.storeManual ? "Choisi à la main" : "Reconnu par la position"}</p>
-    </> : <p>« {item.name} » a été acheté sans magasin reconnu.</p>}
+      <p>{item.store.address ?? t("addressUnknown")}</p>
+      <p className="muted">{t(item.storeManual ? "storeManual" : "storeLocated")}</p>
+    </> : <p>{t("boughtNoStore", { name: item.name })}</p>}
   </Dialog>
 );
 
@@ -49,8 +50,8 @@ export const StoreDialog = ({ item, close, change }: { item: Item; close: () => 
 export function QuestionDialog({ asked }: { asked: NonNullable<ReturnType<typeof question>> }) {
   const answer = (shop: Shop | null) => void act((s) => reply(s, asked.position, shop));
   return (
-    <Dialog title="Dans quel magasin êtes-vous ?" firm close={() => answer(null)}
-      actions={<button type="button" className="text" onClick={() => answer(null)}>Aucun de ceux-là</button>}>
+    <Dialog title={t("whichStore")} firm close={() => answer(null)}
+      actions={<button type="button" className="text" onClick={() => answer(null)}>{t("noneOfThese")}</button>}>
       <StoreRows shops={asked.shops} pick={answer} />
     </Dialog>
   );
@@ -72,29 +73,28 @@ export function StorePicker({ item, close }: { item: Item; close: () => void }) 
   // Sans recherche : à proximité, puis les magasins où le foyer est déjà allé
   const visited = all.filter((i) => i.store).sort((a, b) => b.boughtAt! - a.boughtAt!).map((i) => [title(i.store!), i.store!] as const).reverse();
   const known = typed.trim() ? [] : [...new Map(visited).values()].reverse().slice(0, 20);
-  const others = same.length === 1 ? "à l'autre article acheté" : `aux ${same.length} autres articles achetés`;
   return (
-    <Page title={`Magasin de « ${item.name} »`} back={close}>
+    <Page title={t("storeOf", { name: item.name })} back={close}>
       {same.length > 0 && <label className="check"><input type="checkbox" checked={extend} onChange={(e) => setExtend(e.target.checked)} />
-        Appliquer aussi {others} par {item.buyerName ?? "la même personne"} ce jour-là</label>}
+        {t("extend", { count: same.length, name: item.buyerName ?? t("samePerson") })}</label>}
       {writing ? (
         <form className="form" onSubmit={(e) => {
           e.preventDefault();
           if (typed.trim() && commune.trim()) choose({ id: null, brand: null, name: typed.trim(), commune: commune.trim(), address: null });
         }}>
-          <Field label="Nom du magasin" value={typed} change={setTyped} max={80} />
-          <Field label="Commune" value={commune} change={setCommune} max={80} />
-          <button className="primary" disabled={!typed.trim() || !commune.trim()}>Enregistrer</button>
-          <button type="button" className="text" onClick={() => setWriting(false)}>Chercher dans le répertoire</button>
+          <Field label={t("storeName")} value={typed} change={setTyped} max={80} />
+          <Field label={t("commune")} value={commune} change={setCommune} max={80} />
+          <button className="primary" disabled={!typed.trim() || !commune.trim()}>{t("save")}</button>
+          <button type="button" className="text" onClick={() => setWriting(false)}>{t("searchDirectory")}</button>
         </form>
       ) : <>
-        <Search value={typed} change={setTyped} hint="Enseigne ou commune" />
-        {!typed.trim() && found.length > 0 && <h2 className="section">À proximité</h2>}
+        <Search value={typed} change={setTyped} hint={t("searchStore")} />
+        {!typed.trim() && found.length > 0 && <h2 className="section">{t("nearby")}</h2>}
         <StoreRows shops={found} pick={choose} />
-        {known.length > 0 && <><h2 className="section">Vos magasins</h2><StoreRows shops={known} pick={choose} /></>}
+        {known.length > 0 && <><h2 className="section">{t("yourStores")}</h2><StoreRows shops={known} pick={choose} /></>}
         <div className="more">
-          <button type="button" className="text" onClick={() => setWriting(true)}>Saisir un autre magasin</button>
-          {item.store && <button type="button" className="text" onClick={() => choose(null)}>Magasin non précisé</button>}
+          <button type="button" className="text" onClick={() => setWriting(true)}>{t("otherStore")}</button>
+          {item.store && <button type="button" className="text" onClick={() => choose(null)}>{t("storeUnknown")}</button>}
         </div>
       </>}
     </Page>

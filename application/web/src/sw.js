@@ -43,6 +43,8 @@ const shows = (page, path) => new Promise((done) => {
   page.postMessage({ where: true }, [port2]);
 });
 
+const NAMES = { fr: "Ma liste de courses", en: "My shopping list" };
+
 self.addEventListener("push", (event) => {
   event.waitUntil((async () => {
     const data = event.data?.json();
@@ -53,8 +55,8 @@ self.addEventListener("push", (event) => {
     if ((await Promise.all(visible.map((p) => shows(p, `/liste/${data.list}`)))).includes(true)) return;
     const shown = await self.registration.getNotifications({ tag: data.id });
     if (shown.some((n) => Number(n.data.version) >= Number(data.version))) return; // Arrivé dans le désordre
-    await self.registration.showNotification("Ma liste de courses", {
-      body: data.text, tag: data.id, renotify: false, lang: "fr", icon: "/icon-192.png", badge: "/badge.png",
+    await self.registration.showNotification(NAMES[data.language] ?? NAMES.fr, {
+      body: data.text, tag: data.id, renotify: false, lang: data.language ?? "fr", icon: "/icon-192.png", badge: "/badge.png",
       data: { list: data.list, version: data.version },
     });
   })());

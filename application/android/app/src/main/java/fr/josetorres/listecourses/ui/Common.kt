@@ -38,7 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +52,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import fr.josetorres.listecourses.MainViewModel
 import fr.josetorres.listecourses.R
+import java.util.Locale
+
+/** La langue affichée : celle choisie dans l'application, sinon celle du téléphone, sinon le français. */
+@Composable
+fun locale(): Locale = Locale.forLanguageTag(stringResource(R.string.language_code))
 
 @Composable
 fun IconAction(icon: Int, label: String, action: () -> Unit) =
@@ -72,7 +80,7 @@ fun Page(
         Column {
             TopAppBar(
                 { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { if (back != null) IconAction(R.drawable.ic_back, "Retour", back) },
+                navigationIcon = { if (back != null) IconAction(R.drawable.ic_back, stringResource(R.string.back), back) },
                 actions = actions,
                 colors = TopAppBarDefaults.topAppBarColors(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surface),
             )
@@ -88,13 +96,9 @@ fun Page(
 @Composable
 private fun Offline(model: MainViewModel) {
     if (!model.offline) return
-    val waiting = when (val n = model.waiting) {
-        0 -> ""
-        1 -> " · 1 modification en attente"
-        else -> " · $n modifications en attente"
-    }
+    val n = model.waiting
     Text(
-        "Hors ligne$waiting",
+        if (n == 0) stringResource(R.string.offline) else pluralStringResource(R.plurals.offline_waiting, n, n),
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer)
             .padding(horizontal = 16.dp, vertical = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
         color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -132,7 +136,7 @@ fun ErrorText(message: String?) {
 fun Confirm(title: String, text: String, action: String, close: () -> Unit, confirmed: () -> Unit) = AlertDialog(
     close,
     { TextButton({ close(); confirmed() }) { Text(action) } },
-    dismissButton = { TextButton(close) { Text("Annuler") } },
+    dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } },
     title = { Text(title) },
     text = { Text(text) },
 )
@@ -150,11 +154,11 @@ fun AskName(title: String, action: String, max: Int, start: String = "", close: 
     AlertDialog(
         close,
         { TextButton(::go, enabled = name.isNotBlank()) { Text(action) } },
-        dismissButton = { TextButton(close) { Text("Annuler") } },
+        dismissButton = { TextButton(close) { Text(stringResource(R.string.cancel)) } },
         title = { Text(title) },
         text = {
             OutlinedTextField(
-                name, { name = it.take(max) }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text("Nom") }, singleLine = true,
+                name, { name = it.take(max) }, Modifier.fillMaxWidth().focusRequester(focus), label = { Text(stringResource(R.string.name)) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { go() }),
             )
@@ -178,14 +182,14 @@ fun Menu(label: String, vararg actions: Pair<String, () -> Unit>) {
 /** Ce que le serveur n'a pas pu faire (CNF-1, CNF-2, LIS-5). */
 @Composable
 fun Notices(model: MainViewModel) {
-    for ((notice, text) in model.noticeTexts()) {
+    for ((notice, text) in model.noticeTexts(LocalResources.current)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
                 .background(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.shapes.medium).padding(start = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(text, Modifier.weight(1f).padding(vertical = 12.dp), color = MaterialTheme.colorScheme.onPrimaryContainer)
-            IconAction(R.drawable.ic_close, "Masquer") { model.act { dismiss(notice) } }
+            IconAction(R.drawable.ic_close, stringResource(R.string.hide)) { model.act { dismiss(notice) } }
         }
     }
 }

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { act, allowLocation, buy, current, useView, viewed } from "./engine";
 import { useDictation } from "./Dictation";
 import { ListMenu } from "./Home";
-import { add, archive, edit, itemsOf, remove, reopen, restore, unbuy, type Item, type ShoppingList } from "./library";
+import { t } from "./i18n";
+import { add, archive, edit, itemsOf, remove, reopen, restore, title, unbuy, type Item, type ShoppingList } from "./library";
 import { question } from "./places";
 import { QuestionDialog, StoreDialog, StoreMark, StorePicker } from "./Stores";
 import { day, MAX_ITEM, MAX_NOTE, MAX_QUANTITY, moment, oneMore, plain } from "./texts";
@@ -26,7 +27,7 @@ export function ListPage({ list }: { list: ShoppingList }) {
   const before = useRef(archived);
   useEffect(() => {
     if (archived && !before.current && list.archivedAuto) {
-      say({ text: "Tout est acheté : la liste rejoint l'historique.", action: "Annuler", run: () => void act((s) => reopen(s, list.id)), time: 10_000 });
+      say({ text: t("allBoughtArchived"), action: t("undo"), run: () => void act((s) => reopen(s, list.id)), time: 10_000 });
     }
     before.current = archived;
   }, [archived, list.archivedAuto, list.id]);
@@ -41,7 +42,7 @@ export function ListPage({ list }: { list: ShoppingList }) {
 
   function erase(item: Item) {
     void act((s) => remove(s, item));
-    say({ text: `« ${item.name} » supprimé`, action: "Rétablir", run: () => void act((s) => restore(s, item.id)) }); // ART-6
+    say({ text: t("itemDeleted", { name: item.name }), action: t("restore"), run: () => void act((s) => restore(s, item.id)) }); // ART-6
   }
 
   const chosen = find(choosing, true);
@@ -60,25 +61,25 @@ export function ListPage({ list }: { list: ShoppingList }) {
   const asked = !explaining && question(state, directory);
   return (
     <Page title={list.name} back={goBack} actions={!archived && <ListMenu list={list} items={items} done={() => go("/", true)} />}>
-      {archived && <div className="banner"><p>Archivée le {day(list.archivedAt!)}</p>
-        <button type="button" className="text" onClick={() => void act((s) => reopen(s, list.id))}>Réactiver</button></div>}
-      {!archived && items.length > 0 && toBuy.length === 0 && <div className="banner"><p>Tout est acheté.</p>
-        <button type="button" className="text" onClick={() => { go("/", true); void act((s) => archive(s, list.id)); }}>Archiver la liste</button></div>}
-      {items.length === 0 && <Empty title="Liste vide" hint={archived ? "Aucun article n'y a été ajouté." : "Ajoutez un premier article ci-dessous."} />}
-      {toBuy.length > 0 && <section><h2 className="section">À acheter ({toBuy.length})</h2><ul className="rows">{toBuy.map(row)}</ul></section>}
-      {bought.length > 0 && <section><h2 className="section">Achetés ({bought.length})</h2><ul className="rows">{bought.map(row)}</ul></section>}
+      {archived && <div className="banner"><p>{t("archivedOn", { date: day(list.archivedAt!) })}</p>
+        <button type="button" className="text" onClick={() => void act((s) => reopen(s, list.id))}>{t("reopen")}</button></div>}
+      {!archived && items.length > 0 && toBuy.length === 0 && <div className="banner"><p>{t("allBought")}</p>
+        <button type="button" className="text" onClick={() => { go("/", true); void act((s) => archive(s, list.id)); }}>{t("archiveList")}</button></div>}
+      {items.length === 0 && <Empty title={t("emptyList")} hint={t(archived ? "emptyListArchived" : "emptyListHint")} />}
+      {toBuy.length > 0 && <section><h2 className="section">{t("toBuy", { number: toBuy.length })}</h2><ul className="rows">{toBuy.map(row)}</ul></section>}
+      {bought.length > 0 && <section><h2 className="section">{t("bought", { number: bought.length })}</h2><ul className="rows">{bought.map(row)}</ul></section>}
       {!archived && <AddBar add={typed} />}
 
       {edited && <EditItem item={edited} close={() => setEditing(null)} erase={() => erase(edited)} store={() => setChoosing(edited.id)} />}
       {placed && <StoreDialog item={placed} close={() => setStore(null)} change={() => { setStore(null); setChoosing(placed.id); }} />}
       {explaining && <LocationIntroduction />}
       {asked && <QuestionDialog key={asked.position.purchaseId} asked={asked} />}
-      {twin && <Dialog title={`« ${twin.name} » est déjà dans la liste`} close={() => setSame(null)} actions={<>
-        <button type="button" className="text" onClick={() => { setSame(null); void act((s) => add(s, list.id, same)); }}>Ajouter quand même</button>
+      {twin && <Dialog title={t("alreadyListed", { name: twin.name })} close={() => setSame(null)} actions={<>
+        <button type="button" className="text" onClick={() => { setSame(null); void act((s) => add(s, list.id, same)); }}>{t("addAnyway")}</button>
         <button type="button" className="text" onClick={() => { setSame(null); void act((s) => edit(s, twin.id, twin.name, oneMore(twin.quantity), twin.note)); }}>
-          Mettre la quantité à {oneMore(twin.quantity)}
+          {t("setQuantity", { quantity: oneMore(twin.quantity) })}
         </button>
-      </>}><p>{twin.quantity ? `Quantité actuelle : ${twin.quantity}` : "Sans quantité précisée."}</p></Dialog>}
+      </>}><p>{twin.quantity ? t("currentQuantity", { quantity: twin.quantity }) : t("noQuantity")}</p></Dialog>}
     </Page>
   );
 }
@@ -93,8 +94,8 @@ function ItemRow({ item, fixed, searching, twin, toggle, edit, store }: {
     <span className="words">
       <span className="name">{[item.name, item.quantity].filter(Boolean).join(" · ")}</span>
       {item.note && <span className="muted">{item.note}</span>}
-      {twin && <span className="muted">Doublon possible</span>}
-      {bought && <span className="muted">{item.buyerName ?? "Ancien membre"}, {moment(item.boughtAt!)}</span>}
+      {twin && <span className="muted">{t("possibleDouble")}</span>}
+      {bought && <span className="muted">{item.buyerName ?? t("formerMember")}, {moment(item.boughtAt!)}</span>}
     </span>
   </>;
   return (
@@ -102,11 +103,11 @@ function ItemRow({ item, fixed, searching, twin, toggle, edit, store }: {
       <div className="grow">
         {fixed ? <div className="toggle">{text}</div>
           : <button type="button" className="toggle" role="checkbox" aria-checked={bought} onClick={toggle}>{text}</button>}
-        {bought && <button type="button" className="store" onClick={store} aria-label={item.store ? `Magasin : ${item.store.name} ${item.store.commune ?? ""}` : undefined}>
-          {item.store ? <StoreMark shop={item.store} /> : searching ? "Recherche du magasin…" : "Magasin non précisé"}
+        {bought && <button type="button" className="store" onClick={store} aria-label={item.store ? t("storeLabel", { store: title(item.store) }) : undefined}>
+          {item.store ? <StoreMark shop={item.store} /> : t(searching ? "storeSearching" : "storeUnknown")}
         </button>}
       </div>
-      {!fixed && <IconButton icon="edit" label={`Modifier ${item.name}`} onClick={edit} />}
+      {!fixed && <IconButton icon="edit" label={t("editNamed", { name: item.name })} onClick={edit} />}
     </li>
   );
 }
@@ -125,11 +126,11 @@ function AddBar({ add }: { add: (name: string) => void }) {
       input.current?.focus();
     }}>
       {/* Un texte commencé au clavier revient après l'écoute */}
-      <input ref={input} value={listening ? partial : name} readOnly={listening} maxLength={MAX_ITEM} aria-label="Ajouter un article" autoComplete="off" enterKeyHint="next"
-        placeholder={ready ? "Je vous écoute…" : listening ? "Un instant…" : "Ajouter un article"} onChange={(e) => setName(e.target.value)} />
-      {available && <button type="button" className="mic" aria-pressed={listening} aria-label={listening ? "Annuler l'écoute" : "Dicter un article"}
-        title={listening ? "Annuler l'écoute" : "Dicter un article"} onClick={toggle}><Icon name="mic" /></button>}
-      <button className="primary" aria-label="Ajouter" title="Ajouter" disabled={!name.trim() || listening}><Icon name="add" /></button>
+      <input ref={input} value={listening ? partial : name} readOnly={listening} maxLength={MAX_ITEM} aria-label={t("addItem")} autoComplete="off" enterKeyHint="next"
+        placeholder={t(ready ? "listening" : listening ? "oneMoment" : "addItem")} onChange={(e) => setName(e.target.value)} />
+      {available && <button type="button" className="mic" aria-pressed={listening} aria-label={t(listening ? "stopListening" : "dictate")}
+        title={t(listening ? "stopListening" : "dictate")} onClick={toggle}><Icon name="mic" /></button>}
+      <button className="primary" aria-label={t("add")} title={t("add")} disabled={!name.trim() || listening}><Icon name="add" /></button>
     </form>
   );
 }
@@ -144,26 +145,25 @@ function EditItem({ item, close, erase, store }: { item: Item; close: () => void
     void act((s) => edit(s, item.id, name, quantity, note));
   }
   return (
-    <Dialog title="Modifier l'article" close={close} submit={save} actions={<>
-      <button type="button" className="text danger first" onClick={() => { close(); erase(); }}>Supprimer</button>
-      <button type="button" className="text" onClick={close}>Annuler</button>
-      <button className="text" disabled={!name.trim()}>Enregistrer</button>
+    <Dialog title={t("editItem")} close={close} submit={save} actions={<>
+      <button type="button" className="text danger first" onClick={() => { close(); erase(); }}>{t("delete")}</button>
+      <button type="button" className="text" onClick={close}>{t("cancel")}</button>
+      <button className="text" disabled={!name.trim()}>{t("save")}</button>
     </>}>
-      <Field label="Nom" value={name} change={setName} max={MAX_ITEM} />
-      <Field label="Quantité" value={quantity} change={setQuantity} max={MAX_QUANTITY} />
-      <Field label="Note" value={note} change={setNote} max={MAX_NOTE} />
-      {item.purchaseId && <button type="button" className="text" onClick={() => { close(); store(); }}>{item.store ? "Changer de magasin" : "Choisir le magasin"}</button>}
+      <Field label={t("name")} value={name} change={setName} max={MAX_ITEM} />
+      <Field label={t("quantity")} value={quantity} change={setQuantity} max={MAX_QUANTITY} />
+      <Field label={t("note")} value={note} change={setNote} max={MAX_NOTE} />
+      {item.purchaseId && <button type="button" className="text" onClick={() => { close(); store(); }}>{t(item.store ? "storeChangeLong" : "storeChoose")}</button>}
     </Dialog>
   );
 }
 
 /** Au premier achat, avant la demande du navigateur (MAG-10). */
 const LocationIntroduction = () => (
-  <Dialog title="Reconnaître le magasin ?" firm close={() => void allowLocation(false)} actions={<>
-    <button type="button" className="text" onClick={() => void allowLocation(false)}>Non merci</button>
-    <button type="button" className="text" onClick={() => void allowLocation(true)}>Continuer</button>
+  <Dialog title={t("locationTitle")} firm close={() => void allowLocation(false)} actions={<>
+    <button type="button" className="text" onClick={() => void allowLocation(false)}>{t("noThanks")}</button>
+    <button type="button" className="text" onClick={() => void allowLocation(true)}>{t("continue")}</button>
   </>}>
-    <p>Au moment d'un achat, le site peut utiliser votre position précise pour noter le magasin et afficher son logo. Les autres
-      membres voient le magasin, jamais votre position. Vous pouvez aussi choisir le magasin à la main.</p>
+    <p>{t("locationText")}</p>
   </Dialog>
 );

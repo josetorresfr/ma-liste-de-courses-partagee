@@ -36,8 +36,9 @@ fi
 
 # Identifiant et prénom ; e-mail facultatif, sans nom de famille (CPT-1)
 kcadm update users/profile -r "$REALM" -f /opt/user-profile.json
-kcadm update "realms/$REALM" -s loginTheme=listecourses -s 'passwordPolicy=length(8)'
-echo "[setup] profil, thème et mot de passe alignés"
+kcadm update "realms/$REALM" -s loginTheme=listecourses -s 'passwordPolicy=length(8)' \
+  -s internationalizationEnabled=true -s 'supportedLocales=["fr","en"]' -s defaultLocale=fr
+echo "[setup] profil, thème, langues et mot de passe alignés"
 
 # Les comptes se créent dans la console : ni inscription, ni e-mail (CPT-1, CPT-3).
 # Un ancien réglage d'envoi est effacé, mot de passe compris.

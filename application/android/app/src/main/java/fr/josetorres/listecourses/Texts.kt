@@ -33,23 +33,23 @@ fun oneMore(quantity: String?): String {
 fun sha256(text: String): String =
     MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
-private fun pattern(text: String) = DateTimeFormatter.ofPattern(text, Locale.FRENCH)
+private fun pattern(text: String) = DateTimeFormatter.ofPattern(text, Locale.ROOT)
 private val HOUR = pattern("HH:mm")
 private val DAY = pattern("d MMMM")
 private val DAY_YEAR = pattern("d MMMM yyyy")
 private val MONTH = pattern("MMMM yyyy")
 
 /** « 14:32 » aujourd'hui, « 24 décembre à 14:32 » avant, avec l'année si ce n'est pas la nôtre. */
-fun moment(millis: Long, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): String {
+fun moment(millis: Long, locale: Locale, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): String {
     val at = Instant.ofEpochMilli(millis).atZone(zone)
     val hour = at.format(HOUR)
-    return if (at.toLocalDate() == today) hour else "${day(millis, today, zone)} à $hour"
+    return if (at.toLocalDate() == today) hour else "${day(millis, locale, today, zone)} ${if (locale.language == "en") "at" else "à"} $hour"
 }
 
-fun day(millis: Long, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): String {
+fun day(millis: Long, locale: Locale, today: LocalDate = LocalDate.now(), zone: ZoneId = ZoneId.systemDefault()): String {
     val date = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
-    return date.format(if (date.year == today.year) DAY else DAY_YEAR)
+    return date.format((if (date.year == today.year) DAY else DAY_YEAR).withLocale(locale))
 }
 
-fun month(millis: Long, zone: ZoneId = ZoneId.systemDefault()): String =
-    YearMonth.from(Instant.ofEpochMilli(millis).atZone(zone)).format(MONTH).replaceFirstChar { it.titlecase(Locale.FRENCH) }
+fun month(millis: Long, locale: Locale, zone: ZoneId = ZoneId.systemDefault()): String =
+    YearMonth.from(Instant.ofEpochMilli(millis).atZone(zone)).format(MONTH.withLocale(locale)).replaceFirstChar { it.titlecase(locale) }

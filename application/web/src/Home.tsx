@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { act, useView } from "./engine";
 import { AlertIntroduction } from "./Household";
+import { t } from "./i18n";
 import { archive, createList, deleteList, itemsOf, lists, renameList, type Household, type Item, type ShoppingList } from "./library";
 import { StoreLogo } from "./Stores";
 import { day, MAX_NAME, month, plain } from "./texts";
@@ -12,15 +13,15 @@ export function Home({ household }: { household: Household }) {
   const active = lists(state).filter((l) => l.archivedAt === null);
   return (
     <Page title={household.name} actions={<>
-      <IconButton icon="history" label="Historique" onClick={() => go("/historique")} />
-      <Menu label="Autres écrans" actions={[["Foyer", () => go("/foyer")], ["Réglages", () => go("/reglages")]]} />
+      <IconButton icon="history" label={t("history")} onClick={() => go("/historique")} />
+      <Menu label={t("otherScreens")} actions={[[t("household"), () => go("/foyer")], [t("settings"), () => go("/reglages")]]} />
     </>}>
-      {active.length === 0 && <Empty title="Aucune liste en cours" hint="Créez-en une : tout le foyer la verra aussitôt." />}
+      {active.length === 0 && <Empty title={t("noList")} hint={t("noListHint")} />}
       <ul className="cards">
         {active.map((list) => <ListCard key={list.id} list={list} items={itemsOf(state, list.id)} />)}
       </ul>
-      <button type="button" className="primary floating" onClick={() => setCreating(true)}><Icon name="add" />Nouvelle liste</button>
-      {creating && <AskName title="Nouvelle liste" action="Créer" max={MAX_NAME} close={() => setCreating(false)}
+      <button type="button" className="primary floating" onClick={() => setCreating(true)}><Icon name="add" />{t("newList")}</button>
+      {creating && <AskName title={t("newList")} action={t("create")} max={MAX_NAME} close={() => setCreating(false)}
         named={(name) => void act((s) => createList(s, name)).then((id) => go(`/liste/${id}`))} />}
       {!creating && <AlertIntroduction />}
     </Page>
@@ -37,7 +38,7 @@ function ListCard({ list, items }: { list: ShoppingList; items: Item[] }) {
         go(`/liste/${list.id}`);
       }}>
         <h2>{list.name}</h2>
-        <p className="muted">{items.length ? `${bought} sur ${items.length}` : "Vide"}</p>
+        <p className="muted">{items.length ? t("progress", { bought, total: items.length }) : t("listNothing")}</p>
         {items.length > 0 && <progress value={bought} max={items.length} aria-hidden="true" />}
       </a>
       <ListMenu list={list} items={items} />
@@ -55,17 +56,17 @@ export function ListMenu({ list, items, done = () => {} }: { list: ShoppingList;
   };
   return (
     <>
-      <Menu label={`Actions sur ${list.name}`} actions={[
-        ["Renommer", () => setAsking("rename")],
-        ["Archiver", putAway],
-        ["Supprimer", () => setAsking(items.some((i) => i.purchaseId) ? "keep" : "delete")],
+      <Menu label={t("actionsOn", { name: list.name })} actions={[
+        [t("rename"), () => setAsking("rename")],
+        [t("archive"), putAway],
+        [t("delete"), () => setAsking(items.some((i) => i.purchaseId) ? "keep" : "delete")],
       ]} />
-      {asking === "rename" && <AskName title="Renommer la liste" action="Renommer" max={MAX_NAME} start={list.name} close={close}
+      {asking === "rename" && <AskName title={t("renameList")} action={t("rename")} max={MAX_NAME} start={list.name} close={close}
         named={(name) => void act((s) => renameList(s, list.id, name))} />}
-      {asking === "delete" && <Confirm title={`Supprimer « ${list.name} » ?`} text="Elle disparaîtra pour tout le foyer." action="Supprimer" close={close}
+      {asking === "delete" && <Confirm title={t("deleteList", { name: list.name })} text={t("deleteListHint")} action={t("delete")} close={close}
         confirmed={() => { done(); void act((s) => deleteList(s, list.id)); }} />}
-      {asking === "keep" && <Confirm title="Archiver plutôt ?" action="Archiver" close={close} confirmed={putAway}
-        text={`« ${list.name} » contient un achat : elle ne peut pas être supprimée, mais elle peut rejoindre l'historique.`} />}
+      {asking === "keep" && <Confirm title={t("archiveInstead")} action={t("archive")} close={close} confirmed={putAway}
+        text={t("archiveInsteadHint", { name: list.name })} />}
     </>
   );
 }
@@ -89,12 +90,12 @@ export function History() {
     .filter(({ list, items }) => plain(list.name).includes(wanted) || items.some((i) => plain(i.name).includes(wanted)));
   const months = Map.groupBy(found, ({ list }) => month(list.archivedAt!));
   return (
-    <Page title="Historique" back={goBack}>
-      {all.length === 0 ? <Empty title="Aucune liste archivée" hint="Une liste rejoint l'historique quand tout y est acheté, ou quand vous l'archivez." /> : <>
-        <Search value={search} change={setSearch} hint="Liste ou article" />
-        <Filters label="Enseigne" names={names(visited.map((s) => s.name))} chosen={brand} choose={setBrand} />
-        <Filters label="Commune" names={names(visited.map((s) => s.commune))} chosen={commune} choose={setCommune} />
-        {found.length === 0 && <Empty title="Aucun résultat" hint="Essayez un autre mot ou un autre magasin." />}
+    <Page title={t("history")} back={goBack}>
+      {all.length === 0 ? <Empty title={t("noArchive")} hint={t("noArchiveHint")} /> : <>
+        <Search value={search} change={setSearch} hint={t("searchHistory")} />
+        <Filters label={t("brand")} names={names(visited.map((s) => s.name))} chosen={brand} choose={setBrand} />
+        <Filters label={t("commune")} names={names(visited.map((s) => s.commune))} chosen={commune} choose={setCommune} />
+        {found.length === 0 && <Empty title={t("noResult")} hint={t("noResultHint")} />}
         {[...months].map(([name, group]) => (
           <section key={name}>
             <h2 className="section">{name}</h2>
@@ -103,7 +104,7 @@ export function History() {
                 <li key={list.id}>
                   <button type="button" className="row" onClick={() => go(`/liste/${list.id}`)}>
                     <strong>{list.name}</strong>
-                    <span className="muted">Archivée le {day(list.archivedAt!)} · {items.filter((i) => i.purchaseId).length} sur {items.length}</span>
+                    <span className="muted">{t("archivedOn", { date: day(list.archivedAt!) })} · {t("progress", { bought: items.filter((i) => i.purchaseId).length, total: items.length })}</span>
                     {shops.length > 0 && <span className="logos">
                       {[...new Map(shops.map((s) => [s.brand ?? s.name, s])).values()].map((s) => <StoreLogo key={s.brand ?? s.name} shop={s} />)}
                     </span>}

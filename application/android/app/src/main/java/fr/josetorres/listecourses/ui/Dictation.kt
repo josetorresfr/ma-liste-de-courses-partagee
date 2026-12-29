@@ -13,6 +13,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,27 +21,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleStartEffect
+import fr.josetorres.listecourses.R
 import fr.josetorres.listecourses.dictated
 
 private const val SILENT = 20_000L
 
 /** Ce qui empêche une dictée, en clair (ART-9, HLG-7). */
-fun dictationError(code: Int): String = when (code) {
-    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Rien n'a été compris. Réessayez, ou saisissez l'article."
+@StringRes
+fun dictationError(code: Int): Int = when (code) {
+    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> R.string.dictation_nothing
     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT, SpeechRecognizer.ERROR_SERVER ->
-        "Sans réseau, la dictée demande la reconnaissance vocale du français sur le téléphone."
-    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Pour dicter, autorisez le microphone dans les réglages du téléphone."
+        R.string.dictation_network
+    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> R.string.dictation_microphone
     SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
-        "La dictée en français n'est pas disponible sur ce téléphone."
-    else -> "La dictée n'a pas abouti. Réessayez, ou saisissez l'article."
+        R.string.dictation_language
+    else -> R.string.dictation_failed
 }
 
 /**
  * Écoute une phrase, et une seule : Android reconnaît sa fin et rend le texte (ART-8). Rien n'est enregistré (GEN-11).
- * Le français installé sur le téléphone passe d'abord ; sinon, le service vocal du téléphone, qui peut utiliser le réseau.
+ * La [language] installée sur le téléphone passe d'abord ; sinon, le service vocal du téléphone, qui peut utiliser le réseau.
  */
-class Dictation(private val context: Context, private val heard: (String) -> Unit, private val failed: (String) -> Unit) {
+class Dictation(
+    private val context: Context, private val language: String, private val heard: (String) -> Unit, private val failed: (Int) -> Unit,
+) {
     var listening by mutableStateOf(false)
         private set
 
@@ -69,7 +76,7 @@ class Dictation(private val context: Context, private val heard: (String) -> Uni
         new.startListening(
             Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
                 .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1),
         )
@@ -111,7 +118,7 @@ class Dictation(private val context: Context, private val heard: (String) -> Uni
             if (recognizer !== mine) return
             val understood = error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
             if (local && remote && !spoken && !understood) {
-                local = false // Le français n'est pas installé sur le téléphone
+                local = false // Cette langue n'est pas installée sur le téléphone
                 return start()
             }
             fail(error)
@@ -138,9 +145,11 @@ private fun Bundle?.best() = this?.getStringArrayList(SpeechRecognizer.RESULTS_R
 @Composable
 fun rememberDictation(heard: (String) -> Unit, failed: (String) -> Unit): Dictation {
     val context = LocalContext.current.applicationContext
+    val language = stringResource(R.string.speech)
+    val words by rememberUpdatedState(LocalResources.current)
     val onHeard by rememberUpdatedState(heard)
     val onFailed by rememberUpdatedState(failed)
-    val dictation = remember { Dictation(context, { onHeard(it) }, { onFailed(it) }) }
+    val dictation = remember(language) { Dictation(context, language, { onHeard(it) }, { onFailed(words.getString(it)) }) }
     LifecycleStartEffect(dictation) { onStopOrDispose { dictation.stop() } }
     return dictation
 }
@@ -148,8 +157,9 @@ fun rememberDictation(heard: (String) -> Unit, failed: (String) -> Unit): Dictat
 /** L'appui sur le microphone : écouter, ou annuler l'écoute. L'autorisation est demandée au premier appui (ART-10). */
 @Composable
 fun dictationSwitch(dictation: Dictation, refused: (String) -> Unit): () -> Unit {
+    val forbidden = stringResource(dictationError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS))
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) dictation.start() else refused(dictationError(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS))
+        if (granted) dictation.start() else refused(forbidden)
     }
     return {
         when {

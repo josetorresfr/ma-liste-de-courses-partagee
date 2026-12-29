@@ -2,24 +2,28 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { beforeEach, expect, test, vi } from "vitest";
 import type { Operation } from "./library";
 
+import en from "./locales/en.json";
+import fr from "./locales/fr.json";
+
 const MARIE = { id: "marie", first_name: "Marie", notifications: { lists: true, items: true, purchases: true } };
 const HOME = { id: "maison", name: "Maison", members: [{ id: "marie", first_name: "Marie", administrator: true }] };
 
 /** Le serveur : accepte tout, et garde ce qu'il reçoit. */
-let server: { status: number; down: boolean; household: typeof HOME | null; operations: Operation[]; calls: string[] };
+let server: { status: number; down: boolean; household: typeof HOME | null; language: string | null; operations: Operation[]; calls: string[] };
 
 beforeEach(async () => {
   cleanup();
   vi.resetModules();
   indexedDB = new IDBFactory();
   history.replaceState(null, "", "/");
-  server = { status: 200, down: false, household: HOME, operations: [], calls: [] };
+  server = { status: 200, down: false, household: HOME, language: null, operations: [], calls: [] };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (server.down) throw new TypeError("réseau");
     const path = url.replace("/webapi/v1", "");
     server.calls.push(`${init.method} ${path}`);
     if (server.status !== 200) return new Response("{}", { status: server.status });
-    if (path === "/me") return Response.json({ ...MARIE, household: server.household });
+    if (path === "/me" && init.method === "PATCH") server.language = (JSON.parse(init.body as string) as { language: string }).language;
+    if (path === "/me") return Response.json({ ...MARIE, household: server.household, language: server.language });
     if (path === "/household") return (server.household = HOME, Response.json(HOME));
     if (path === "/operations") {
       const { operations } = JSON.parse(init.body as string) as { operations: Operation[] };
@@ -133,4 +137,40 @@ test("une liste qui contient un achat s'archive au lieu de se supprimer (LIS-5)"
   await click("Actions sur Marché");
   fireEvent.click(await screen.findByRole("menuitem", { name: "Supprimer" }));
   await screen.findByText("Archiver plutôt ?");
+});
+
+test("les deux langues ont les mêmes textes, aucun n'est vide", () => {
+  expect(Object.keys(en)).toEqual(Object.keys(fr));
+  expect([...Object.values(fr), ...Object.values(en)].filter((text) => !text.trim())).toEqual([]);
+  const places = (texts: object) => Object.values(texts).map((text: string) => (text.match(/{{\w+}}/g) ?? []).sort());
+  expect(places(en)).toEqual(places(fr));
+});
+
+test("la langue du navigateur est suivie ; sinon, le français", async () => {
+  const { browserLanguage } = await import("./i18n");
+  expect(["en-GB,fr", "de,fr-CA", "de,en", "de"].map((tags) => browserLanguage(tags.split(",")))).toEqual(["en", "fr", "en", "fr"]);
+});
+
+test("la langue se choisit avant la connexion", async () => {
+  server.status = 401;
+  await open();
+  await click("English");
+  await screen.findByRole("button", { name: "Sign in" });
+  expect(document.documentElement.lang).toBe("en");
+});
+
+test("la langue choisie est gardée avec le compte, et s'affiche tout de suite", async () => {
+  await open();
+  await click("Autres écrans");
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Réglages" }));
+  await click("English");
+  await screen.findByRole("heading", { name: "Settings" });
+  await waitFor(() => expect(server.language).toBe("en"));
+  expect(document.title).toBe("Settings – My shopping list");
+});
+
+test("la langue du compte passe avant celle du navigateur", async () => {
+  server.language = "en";
+  await open();
+  await screen.findByText("No current list");
 });

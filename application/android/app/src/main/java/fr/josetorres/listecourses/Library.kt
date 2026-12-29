@@ -17,7 +17,11 @@ data class Household(val id: String, val name: String, val members: List<Member>
 data class Wanted(val lists: Boolean = true, val items: Boolean = true, val purchases: Boolean = true)
 
 /** La personne connectée, telle que le serveur la connaît. */
-data class Me(val id: String, val name: String, val household: Household?, val wanted: Wanted = Wanted()) {
+data class Me(
+    val id: String, val name: String, val household: Household?, val wanted: Wanted = Wanted(),
+    /** Vide tant que la personne n'a pas choisi : chaque appareil garde la sienne. */
+    val language: String? = null,
+) {
     val administrator get() = household?.members?.any { it.id == id && it.administrator } == true
 
     companion object {
@@ -32,6 +36,7 @@ data class Me(val id: String, val name: String, val household: Household?, val w
                 )
             },
             json.optJSONObject("notifications")?.let { Wanted(it.getBoolean("lists"), it.getBoolean("items"), it.getBoolean("purchases")) } ?: Wanted(),
+            json.text("language"),
         )
     }
 }

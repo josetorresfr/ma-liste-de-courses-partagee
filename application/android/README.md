@@ -65,5 +65,6 @@ Les logos présents viennent de Wikimedia Commons. Ce sont des marques déposée
 | `App.kt` | L'envoi, le flux en direct et le retour du réseau |
 | `Account.kt`, `Vault.kt` | La connexion et les jetons chiffrés |
 | `ui/` | Les écrans |
+| `res/values`, `res/values-en` | Les textes en français et en anglais ; `lintDebug` refuse une traduction absente |
 
 Les règles qui départagent deux téléphones sont dans le serveur (`operations.py`). `Library.apply` en reprend l'effet, pour l'afficher sans attendre.

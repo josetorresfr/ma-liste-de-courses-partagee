@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
 import java.time.ZoneId
+import java.util.Locale
 
 class TextsTest {
     @Test
@@ -31,14 +32,16 @@ class TextsTest {
     }
 
     @Test
-    fun `les dates se lisent en francais`() {
+    fun `les dates se lisent dans les deux langues`() {
         val paris = ZoneId.of("Europe/Paris")
         val today = LocalDate.of(2026, 12, 28)
         val at = today.atTime(14, 32).atZone(paris).toInstant().toEpochMilli()
-        assertEquals("14:32", moment(at, today, paris))
-        assertEquals("28 décembre à 14:32", moment(at, today.plusDays(2), paris))
-        assertEquals("28 décembre 2026 à 14:32", moment(at, today.plusDays(9), paris))
-        assertEquals("Décembre 2026", month(at, paris))
+        assertEquals("14:32", moment(at, Locale.FRENCH, today, paris))
+        assertEquals("28 décembre à 14:32", moment(at, Locale.FRENCH, today.plusDays(2), paris))
+        assertEquals("28 décembre 2026 à 14:32", moment(at, Locale.FRENCH, today.plusDays(9), paris))
+        assertEquals("Décembre 2026", month(at, Locale.FRENCH, paris))
+        assertEquals("28 December at 14:32", moment(at, Locale.ENGLISH, today.plusDays(2), paris))
+        assertEquals("December 2026", month(at, Locale.ENGLISH, paris))
     }
 
     @Test

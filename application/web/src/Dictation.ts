@@ -2,6 +2,7 @@
 // ici ; selon le navigateur, le son passe par son propre service de reconnaissance.
 
 import { useEffect, useRef, useState } from "react";
+import { region, t } from "./i18n";
 import { dictated } from "./texts";
 
 interface Recognition extends EventTarget {
@@ -11,16 +12,15 @@ interface Recognition extends EventTarget {
 }
 const scope = globalThis as { SpeechRecognition?: new () => Recognition; webkitSpeechRecognition?: new () => Recognition };
 
-const NOTHING = "Rien n'a été compris. Réessayez, ou saisissez l'article.";
 /** Ce qui empêche une dictée, en clair (ART-9, HLG-7). */
-const ERRORS: Record<string, string> = {
-  "no-speech": NOTHING,
-  network: "La dictée demande du réseau dans ce navigateur.",
-  "not-allowed": "Pour dicter, autorisez le microphone pour ce site.",
-  "service-not-allowed": "La dictée n'est pas autorisée dans ce navigateur.",
-  "audio-capture": "Aucun microphone n'a été trouvé.",
-  "language-not-supported": "La dictée en français n'est pas disponible dans ce navigateur.",
-};
+const ERRORS = {
+  "no-speech": "dictationNothing",
+  network: "dictationNetwork",
+  "not-allowed": "dictationMicrophone",
+  "service-not-allowed": "dictationForbidden",
+  "audio-capture": "dictationNoMicrophone",
+  "language-not-supported": "dictationLanguage",
+} as const;
 
 export function useDictation(heard: (text: string) => void, failed: (text: string) => void) {
   const Engine = scope.SpeechRecognition ?? scope.webkitSpeechRecognition;
@@ -38,7 +38,7 @@ export function useDictation(heard: (text: string) => void, failed: (text: strin
     if (!Engine) return;
     const mine = new Engine();
     engine.current = mine;
-    mine.lang = "fr-FR";
+    mine.lang = region();
     mine.interimResults = true;
     let text = "";
     let error: string | null = null;
@@ -55,9 +55,9 @@ export function useDictation(heard: (text: string) => void, failed: (text: strin
       engine.current = null;
       setState(null);
       const name = dictated(text);
-      if (error) failed(ERRORS[error] ?? "La dictée n'a pas abouti. Réessayez, ou saisissez l'article.");
+      if (error) failed(t(error in ERRORS ? ERRORS[error as keyof typeof ERRORS] : "dictationFailed"));
       else if (name) heard(name);
-      else failed(NOTHING);
+      else failed(t("dictationNothing"));
     };
     mine.start();
   }

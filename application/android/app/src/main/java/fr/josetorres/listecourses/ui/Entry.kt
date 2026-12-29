@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
@@ -50,20 +51,20 @@ private fun Centered(content: @Composable () -> Unit) = Column(
 
 @Composable
 fun SignInScreen(model: MainViewModel, ended: Boolean) {
+    val language = stringResource(R.string.language_code)
     val browser = rememberLauncherForActivityResult(StartActivityForResult()) { it.data?.let(model::signedIn) }
     Centered {
         Image(
             painterResource(R.drawable.ic_launcher_foreground), null,
             Modifier.size(112.dp).background(colorResource(R.color.icon_background), RoundedCornerShape(28.dp)),
         )
-        Text("Ma liste de courses", style = MaterialTheme.typography.headlineMedium)
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium)
         Text(
-            if (ended) "Votre session est terminée. Connectez-vous à nouveau : vos modifications en attente sont gardées."
-            else "Les listes de votre foyer, à jour sur tous les téléphones.",
+            stringResource(if (ended) R.string.session_ended else R.string.tagline),
             color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
         )
         ErrorText(model.error)
-        Button({ model.signIn(browser::launch) }, Modifier.fillMaxWidth().heightIn(52.dp), !model.busy) { Text("Se connecter") }
+        Button({ model.signIn(language, browser::launch) }, Modifier.fillMaxWidth().heightIn(52.dp), !model.busy) { Text(stringResource(R.string.sign_in)) }
     }
 }
 
@@ -75,27 +76,27 @@ fun JoinScreen(model: MainViewModel) {
     fun join() = model.online("POST", "/household/join", JSONObject().put("code", code.trim()))
     Centered {
         val me = model.me
-        Text(if (me == null) "Bienvenue" else "Bienvenue ${me.name}", style = MaterialTheme.typography.headlineMedium)
+        Text(if (me == null) stringResource(R.string.welcome) else stringResource(R.string.welcome_name, me.name), style = MaterialTheme.typography.headlineMedium)
         if (me == null) {
             // Première ouverture : le serveur n'a pas encore répondu
-            Text(if (model.offline) "Le serveur ne répond pas. Vérifiez votre connexion Internet." else "Chargement de vos listes…")
-            if (model.offline) Button(model::refresh, enabled = !model.busy) { Text("Réessayer") }
+            Text(stringResource(if (model.offline) R.string.error_offline else R.string.loading))
+            if (model.offline) Button(model::refresh, enabled = !model.busy) { Text(stringResource(R.string.retry)) }
         } else {
-            Text("Saisissez le code reçu d'un membre de votre foyer.", textAlign = TextAlign.Center)
+            Text(stringResource(R.string.enter_code), textAlign = TextAlign.Center)
             OutlinedTextField(
-                code, { code = it.take(40) }, Modifier.fillMaxWidth(), label = { Text("Code d'invitation") }, singleLine = true,
+                code, { code = it.take(40) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.invitation_code)) }, singleLine = true,
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, false, imeAction = ImeAction.Go),
                 keyboardActions = KeyboardActions(onGo = { if (code.isNotBlank()) join() }),
             )
             ErrorText(model.error)
-            Button(::join, Modifier.fillMaxWidth().heightIn(52.dp), code.isNotBlank() && !model.busy) { Text("Rejoindre le foyer") }
+            Button(::join, Modifier.fillMaxWidth().heightIn(52.dp), code.isNotBlank() && !model.busy) { Text(stringResource(R.string.join_household)) }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
-            Text("Vous êtes la première personne de votre foyer ?", textAlign = TextAlign.Center)
-            OutlinedButton({ naming = true }, Modifier.fillMaxWidth().heightIn(52.dp), !model.busy) { Text("Créer un foyer") }
+            Text(stringResource(R.string.first_person), textAlign = TextAlign.Center)
+            OutlinedButton({ naming = true }, Modifier.fillMaxWidth().heightIn(52.dp), !model.busy) { Text(stringResource(R.string.create_household)) }
         }
-        TextButton(model::signOut, enabled = !model.busy) { Text("Se déconnecter") }
+        TextButton(model::signOut, enabled = !model.busy) { Text(stringResource(R.string.sign_out)) }
     }
-    if (naming) AskName("Créer un foyer", "Créer", MAX_NAME, close = { naming = false }) {
+    if (naming) AskName(stringResource(R.string.create_household), stringResource(R.string.create), MAX_NAME, close = { naming = false }) {
         model.online("POST", "/household", JSONObject().put("name", it))
     }
 }

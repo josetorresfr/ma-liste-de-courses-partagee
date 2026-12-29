@@ -86,7 +86,7 @@ class Account(context: Context) {
     }
 
     /** Prépare la page de connexion à ouvrir dans le navigateur. */
-    suspend fun signInPage(): Intent {
+    suspend fun signInPage(language: String): Intent {
         val info = withContext(Dispatchers.IO) { describe() }
         val issuer = Uri.parse(info.getString("issuer"))
         val configuration = suspendCancellableCoroutine { wait ->
@@ -94,7 +94,7 @@ class Account(context: Context) {
         }
         val request = AuthorizationRequest.Builder(
             configuration, info.getString("android_client_id"), ResponseTypeValues.CODE, Uri.parse(REDIRECT),
-        ).setScopes("openid", "offline_access").setUiLocales("fr")
+        ).setScopes("openid", "offline_access").setUiLocales(language)
             // Sinon le navigateur pourrait reconnecter la personne précédente, sans rien demander
             .setPrompt(AuthorizationRequest.Prompt.LOGIN)
             .build() // PKCE, state et nonce sont automatiques

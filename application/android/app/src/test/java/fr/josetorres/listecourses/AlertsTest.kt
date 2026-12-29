@@ -72,6 +72,15 @@ class AlertsTest {
     }
 
     @Test
+    fun `les canaux suivent la langue`() {
+        fun name() = manager.getNotificationChannel("purchase").name
+        alerts.nameChannels(context.inLanguage("en"))
+        assertEquals("Purchases", name())
+        alerts.nameChannels(context.inLanguage("fr"))
+        assertEquals("Achats", name())
+    }
+
+    @Test
     fun `un appui ouvre la liste`() {
         receive("n1", 1)
         val intent = shadowOf(manager.activeNotifications.single().notification.contentIntent).savedIntent
@@ -87,23 +96,24 @@ class AlertsTest {
         val server = object : Remote {
             override suspend fun call(method: String, path: String, body: JSONObject?): JSONObject {
                 if (cut) throw IOException("cut")
-                calls += method + (body?.let { " " + it.getString("token") } ?: "")
+                calls += method + (body?.let { " " + it.getString("token") + " " + it.getString("language") } ?: "")
                 return JSONObject()
             }
         }
-        alerts.register(server, "marie") { null }
+        alerts.register(server, "marie", "fr") { null }
         cut = true
-        assertTrue(runCatching { alerts.register(server, "marie") { "t1" } }.isFailure)
+        assertTrue(runCatching { alerts.register(server, "marie", "fr") { "t1" } }.isFailure)
         cut = false
-        repeat(2) { alerts.register(server, "marie") { "t1" } }
-        alerts.register(server, "marie") { "t2" }
-        alerts.register(server, "paul") { "t2" }
-        assertEquals(listOf("PUT t1", "PUT t2", "PUT t2"), calls)
+        repeat(2) { alerts.register(server, "marie", "fr") { "t1" } }
+        alerts.register(server, "marie", "fr") { "t2" }
+        alerts.register(server, "paul", "fr") { "t2" }
+        alerts.register(server, "paul", "en") { "t2" }
+        assertEquals(listOf("PUT t1 fr", "PUT t2 fr", "PUT t2 fr", "PUT t2 en"), calls)
         shadowOf(manager).setNotificationsEnabled(false)
-        repeat(2) { alerts.register(server, "paul") { error("aucun jeton n'est demandé") } }
+        repeat(2) { alerts.register(server, "paul", "fr") { error("aucun jeton n'est demandé") } }
         shadowOf(manager).setNotificationsEnabled(true)
-        alerts.register(server, "paul") { "t2" }
+        alerts.register(server, "paul", "fr") { "t2" }
         repeat(2) { alerts.leave(server) }
-        assertEquals(listOf("DELETE", "PUT t2", "DELETE"), calls.drop(3))
+        assertEquals(listOf("DELETE", "PUT t2 fr", "DELETE"), calls.drop(4))
     }
 }

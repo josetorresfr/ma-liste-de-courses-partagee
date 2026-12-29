@@ -1,5 +1,6 @@
 package fr.josetorres.listecourses
 
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -30,16 +31,22 @@ import fr.josetorres.listecourses.ui.SettingsScreen
 import fr.josetorres.listecourses.ui.SignInScreen
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val model by viewModels<MainViewModel>()
+
+    override fun attachBaseContext(base: Context) =
+        super.attachBaseContext(base.inLanguage((base.applicationContext as App).language.value))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Pas après une rotation : la personne a pu quitter cette liste depuis
         if (savedInstanceState == null) model.asked = Alerts.listOf(intent)
+        // Une autre langue change tous les textes : le plus simple est de redessiner l'écran
+        lifecycleScope.launch { (application as App).language.drop(1).collect { recreate() } }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { model.refresh() }

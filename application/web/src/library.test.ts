@@ -1,4 +1,5 @@
 import { beforeEach, expect, test } from "vitest";
+import { setLanguage, t } from "./i18n";
 import {
   add, archive, buy, createList, deleteList, edit, empty, itemsOf, know, noticeText, place, received, remove, reopen, restore, sent, unbuy,
   type Changes, type Me, type State,
@@ -6,7 +7,7 @@ import {
 import { dictated, moment, oneMore, plain } from "./texts";
 
 const me = (id = "marie", household: string | null = "maison"): Me => ({
-  id, first_name: "Marie", notifications: { lists: true, items: true, purchases: true },
+  id, first_name: "Marie", notifications: { lists: true, items: true, purchases: true }, language: null,
   household: household ? { id: household, name: "Maison", members: [{ id, first_name: "Marie", administrator: true }] } : null,
 });
 const page = (more: Partial<Changes>): Changes => ({ epoch: "e", reset: false, lists: [], items: [], revision: 5, more: false, ...more });
@@ -121,4 +122,16 @@ test("les textes suivent les règles de l'application", () => {
   expect(moment(at("2026-12-28T14:32"), at("2026-12-28T20:00"))).toBe("14:32");
   expect(moment(at("2026-12-24T09:05"), at("2026-12-28T20:00"))).toBe("24 décembre à 09:05");
   expect(moment(at("2025-12-24T09:05"), at("2026-12-28T20:00"))).toBe("24 décembre 2025 à 09:05");
+});
+
+test("les dates et les messages suivent la langue", () => {
+  const at = (text: string) => new Date(text).getTime();
+  setLanguage("en");
+  try {
+    expect(moment(at("2026-12-24T09:05"), at("2026-12-28T20:00"))).toBe("24 December at 09:05");
+    expect(t("offlineWaiting", { count: 1 })).toBe("Offline · 1 pending change");
+    expect(t("offlineWaiting", { count: 2 })).toBe("Offline · 2 pending changes");
+  } finally {
+    setLanguage("fr");
+  }
 });

@@ -5,10 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>Télécharger l’application – Ma liste de courses partagée</title>
-    <link rel="stylesheet" href="/style.css?2" />
+    <link rel="stylesheet" href="/style.css?3" />
+    <script src="/application/language.js" defer></script>
   </head>
   <body>
-    <main>
+    <main lang="fr">
       <h1>Installer l’application</h1>
       <p>Ouvrez cette page sur votre téléphone, avec Android 10 ou plus récent.</p>
       <p><a class="button" href="/application/ma-liste-de-courses.apk">Télécharger l’application</a></p>
@@ -18,7 +19,19 @@
         <li>Connectez-vous dans l’application avec le même compte qu’ici.</li>
       </ol>
       <p>Pour une mise à jour, téléchargez à nouveau l’application et installez-la par-dessus : vos listes sont conservées.</p>
-      <p><a href="/oauth2/sign_out?rd=/">Se déconnecter</a></p>
+      <p><a href="?lang=en" lang="en">English</a> · <a href="/oauth2/sign_out?rd=/">Se déconnecter</a></p>
+    </main>
+    <main lang="en">
+      <h1>Install the application</h1>
+      <p>Open this page on your phone, with Android 10 or later.</p>
+      <p><a class="button" href="/application/ma-liste-de-courses.apk">Download the application</a></p>
+      <ol>
+        <li>Open the downloaded file.</li>
+        <li>If Android asks, allow your browser to install applications.</li>
+        <li>Sign in to the application with the same account as here.</li>
+      </ol>
+      <p>To update, download the application again and install it over the old one: your lists are kept.</p>
+      <p><a href="?lang=fr" lang="fr">Français</a> · <a href="/oauth2/sign_out?rd=/">Sign out</a></p>
     </main>
   </body>
 </html>

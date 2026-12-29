@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { act, useView } from "./engine";
 import { ApiError, Offline, SignedOut } from "./api";
+import { refusal, t } from "./i18n";
 import { dismiss, noticeText } from "./library";
 
 const ICONS = {
@@ -58,12 +59,13 @@ export function usePath() {
 // Ossature
 
 export function Page({ title, back, actions, children }: { title: string; back?: () => void; actions?: ReactNode; children: ReactNode }) {
-  useEffect(() => { document.title = `${title} – Ma liste de courses`; }, [title]);
+  const name = `${title} – ${t("appName")}`;
+  useEffect(() => { document.title = name; }, [name]);
   return (
     <>
       <header>
         <div className="bar">
-          {back && <IconButton icon="back" label="Retour" onClick={back} />}
+          {back && <IconButton icon="back" label={t("back")} onClick={back} />}
           <h1>{title}</h1>
           {actions}
         </div>
@@ -77,8 +79,7 @@ export function Page({ title, back, actions, children }: { title: string; back?:
 function OfflineBand() {
   const { offline, state } = useView();
   const n = state.waiting.length;
-  const waiting = n === 0 ? "" : n === 1 ? " · 1 modification en attente" : ` · ${n} modifications en attente`;
-  return <div role="status" className={offline ? "offline" : ""}>{offline && `Hors ligne${waiting}`}</div>;
+  return <div role="status" className={offline ? "offline" : ""}>{offline && (n === 0 ? t("offline") : t("offlineWaiting", { count: n }))}</div>;
 }
 
 /** Ce que le serveur n'a pas pu faire (CNF-1, CNF-2, LIS-5). */
@@ -89,7 +90,7 @@ function Notices() {
     return text && (
       <div className="banner" key={notice.kind + notice.target}>
         <p>{text}</p>
-        <IconButton icon="close" label="Masquer" onClick={() => void act((s) => dismiss(s, notice))} />
+        <IconButton icon="close" label={t("hide")} onClick={() => void act((s) => dismiss(s, notice))} />
       </div>
     );
   });
@@ -125,7 +126,7 @@ export function Dialog({ title, close, children, actions, submit, firm }: Dialog
 export function Confirm({ title, text, action, close, confirmed }: { title: string; text: string; action: string; close: () => void; confirmed: () => void }) {
   return (
     <Dialog title={title} close={close} submit={() => { close(); confirmed(); }} actions={<>
-      <button type="button" className="text" onClick={close}>Annuler</button>
+      <button type="button" className="text" onClick={close}>{t("cancel")}</button>
       <button className="text">{action}</button>
     </>}><p>{text}</p></Dialog>
   );
@@ -141,9 +142,9 @@ export function AskName({ title, action, max, start = "", close, named }: { titl
   };
   return (
     <Dialog title={title} close={close} submit={go} actions={<>
-      <button type="button" className="text" onClick={close}>Annuler</button>
+      <button type="button" className="text" onClick={close}>{t("cancel")}</button>
       <button className="text" disabled={!name.trim()}>{action}</button>
-    </>}><Field label="Nom" value={name} change={setName} max={max} autoFocus /></Dialog>
+    </>}><Field label={t("name")} value={name} change={setName} max={max} autoFocus /></Dialog>
   );
 }
 
@@ -215,14 +216,6 @@ export function Toaster() {
 
 // Demandes qui ont besoin du serveur tout de suite
 
-const MESSAGES: Record<string, string> = {
-  INVITATION_INVALID: "Ce code est faux, expiré ou déjà utilisé.",
-  ALREADY_IN_HOUSEHOLD: "Vous appartenez déjà à un foyer.",
-  HOUSEHOLDS_CLOSED: "La création de foyer est fermée. Demandez un code d'invitation.",
-  ADMINISTRATOR_MUST_STAY: "Désignez d'abord un autre administrateur.",
-  ADMINISTRATOR_ONLY: "Cette action est réservée à l'administrateur du foyer.",
-};
-
 export function useWork() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -233,8 +226,8 @@ export function useWork() {
     try {
       await action();
     } catch (e) {
-      if (e instanceof ApiError) setError((e.code && MESSAGES[e.code]) ?? (e.status === 429 ? "Trop d'essais. Attendez une minute." : `Cette action n'a pas abouti (${e.code ?? e.status}).`));
-      else if (e instanceof Offline) setError("Le serveur ne répond pas. Vérifiez votre connexion Internet.");
+      if (e instanceof ApiError) setError(refusal(e.code) ?? (e.status === 429 ? t("errorTooMany") : t("error", { code: e.code ?? e.status })));
+      else if (e instanceof Offline) setError(t("errorOffline"));
       else if (!(e instanceof SignedOut)) throw e;
     } finally {
       setBusy(false);

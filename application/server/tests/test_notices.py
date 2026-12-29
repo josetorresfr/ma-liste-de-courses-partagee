@@ -155,6 +155,36 @@ def test_each_type_can_be_cut(google, phones, milk):  # noqa: F811
     assert google.texts() == [("paul", "Marie a acheté Lait (« Supermarché », 1 sur 1)")]
 
 
+def test_each_person_reads_their_language(google, phones, milk):  # noqa: F811
+    marie, paul, _ = phones
+    shop, item = milk
+    paul.person("PUT", f"/devices/{uuid.uuid4()}", 204, token="anglais", language="en")
+    assert google.texts() == [
+        ("anglais", "Marie added Lait to “Supermarché”"),
+        ("anglais", "Marie created the list “Supermarché”"),
+        ("paul", "Marie a ajouté Lait à « Supermarché »"),
+        ("paul", "Marie a créé la liste « Supermarché »"),
+    ]
+    assert paul.person("GET", "/me")["language"] is None
+    assert paul.person("PATCH", "/me", language="en")["language"] == "en"
+    marie.buy(item)
+    bought = "Marie bought Lait (“Supermarché”, 1 of 1)"
+    assert google.texts() == [("anglais", bought), ("paul", bought)], "le choix passe avant l'appareil"
+    assert {data["language"] for _, data in google.received} == {"en"}
+    add(marie, shop, "Riz")
+    add(marie, shop, "Sel")
+    paul.person("PATCH", "/me", language="fr")
+    assert {text for _, text in google.texts()} == {"Marie a ajouté 3 articles à « Supermarché »"}
+
+
+def test_only_known_languages(phones):  # noqa: F811
+    paul = phones[1].person
+    paul("PATCH", "/me", 422, language="de")
+    paul("PATCH", "/me", 422, first_name="x")
+    paul("PUT", f"/devices/{uuid.uuid4()}", 422, token="x", language="de")
+    assert paul("GET", "/me")["language"] is None
+
+
 def test_a_phone_belongs_to_the_last_person_connected(google, phones, milk):  # noqa: F811
     marie, paul, zoe = phones
     device = str(uuid.uuid4())

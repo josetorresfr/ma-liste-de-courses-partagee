@@ -2,6 +2,7 @@ package fr.josetorres.listecourses
 
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Network
 import androidx.room.Room
@@ -12,6 +13,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,12 +28,29 @@ import org.json.JSONObject
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 
+/** Les textes dans la langue choisie dans l'application, qui peut différer de celle du téléphone. */
+fun Context.inLanguage(language: String?): Context {
+    if (language == null) return this
+    val configuration = Configuration(resources.configuration).apply { setLocale(Locale.forLanguageTag(language)) }
+    return createConfigurationContext(configuration)
+}
+
 class App : Application() {
     val account by lazy { Account(this) }
     val library by lazy { Library(Room.databaseBuilder(this, Store::class.java, "courses.db").build()) }
 
     val here by lazy { Here(this) }
-    val alerts by lazy { Alerts(this) }
+    val alerts by lazy { Alerts(this, words) }
+
+    // À part de la base, que la déconnexion efface : la personne suivante ne lit peut-être que cette langue
+    private val choices by lazy { getSharedPreferences("language", MODE_PRIVATE) }
+
+    /** La langue choisie, ou rien pour suivre le téléphone. */
+    val language by lazy { MutableStateFlow(choices.getString("language", null)) }
+
+    /** Les textes hors des écrans, dans la langue affichée. */
+    val words: Context get() = inLanguage(language.value)
+
     val places by lazy { Places(library, library.store, here::fix, { here.wanted && here.allowed }) }
 
     /** Survit aux écrans : une action commencée va jusqu'au bout. */
@@ -41,6 +60,13 @@ class App : Application() {
     val offline = MutableStateFlow(false)
     private val working = Mutex()
     private val networkBack = Channel<Unit>(Channel.CONFLATED)
+
+    fun speak(chosen: String) {
+        if (chosen == language.value) return
+        choices.edit().putString("language", chosen).apply()
+        language.value = chosen
+        alerts.nameChannels(words)
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -102,7 +128,7 @@ class App : Application() {
                 offline.value = false
                 // À part : un long téléchargement ne doit pas retarder les listes
                 scope.launch { refreshStores(api) }
-                scope.launch { quietly { library.person()?.let { alerts.register(api, it) } } }
+                scope.launch { quietly { library.person()?.let { alerts.register(api, it, words.getString(R.string.language_code)) } } }
             } catch (e: IOException) {
                 offline.value = true
                 throw e

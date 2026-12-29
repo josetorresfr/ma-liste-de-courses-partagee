@@ -23,6 +23,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 router = APIRouter()
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+Language = Literal["fr", "en"]
 
 
 class ServerInfo(BaseModel):
@@ -54,6 +55,8 @@ class Notifications(BaseModel):
 class Me(BaseModel):
     id: uuid.UUID
     first_name: str
+    #: absente tant que la personne n'a pas choisi : chaque appareil garde la sienne
+    language: Language | None
     notifications: Notifications
     household: HouseholdOut | None
 
@@ -74,6 +77,10 @@ class AdministratorIn(Input):
     member_id: uuid.UUID
 
 
+class LanguageIn(Input):
+    language: Language
+
+
 class PreferencesIn(Input):
     """Un réglage absent ne change pas."""
 
@@ -88,6 +95,7 @@ class DeviceIn(Input):
     token: Annotated[str, StringConstraints(min_length=1, max_length=4096)]
     p256dh: Annotated[str, StringConstraints(max_length=100)] | None = None
     auth: Annotated[str, StringConstraints(max_length=40)] | None = None
+    language: Language | None = None
 
     @model_validator(mode="after")
     def _browser(self) -> DeviceIn:
@@ -116,7 +124,13 @@ def _me(db: Db, user: User) -> Me:
     household = households.of(db, user)
     wanted = Notifications(lists=user.notify_lists, items=user.notify_items, purchases=user.notify_purchases)
     home = household and _household(db, household)
-    return Me(id=user.id, first_name=user.first_name, notifications=wanted, household=home)
+    return Me(
+        id=user.id,
+        first_name=user.first_name,
+        language=user.language,
+        notifications=wanted,
+        household=home,
+    )
 
 
 @router.get("/health", include_in_schema=False)
@@ -138,6 +152,13 @@ def server(settings: Settings = Depends(get_settings)) -> ServerInfo:
 
 @router.get("/me")
 def get_me(db: Db, user: CurrentUser) -> Me:
+    return _me(db, user)
+
+
+@router.patch("/me")
+def set_language(body: LanguageIn, db: Db, user: CurrentUser) -> Me:
+    user.language = body.language
+    db.flush()
     return _me(db, user)
 
 

@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { ApiError, call, Offline, request, SignedOut } from "./api";
 import { change, read, write } from "./db";
+import { browserLanguage, language, setLanguage, type Language } from "./i18n";
 import { empty, know, received, sent, type Changes, type Item, type Me, type Result, type Shop, type State } from "./library";
 import * as library from "./library";
 import * as places from "./places";
@@ -36,6 +37,7 @@ const tabs = new BroadcastChannel("courses");
 
 function show(next: Partial<View>) {
   view = { ...view, ...next };
+  setLanguage(view.state.choices.language ?? browserLanguage());
   for (const listener of listeners) listener();
 }
 
@@ -162,6 +164,12 @@ export async function online<T>(method: string, path: string, body?: unknown): P
   const answer = await call<T>(method, path, body);
   await synchronise();
   return answer;
+}
+
+/** Affichée tout de suite, puis gardée avec le compte s'il y en a un d'ouvert. */
+export async function speak(wanted: Language) {
+  await keep((s) => { s.choices.language = wanted; });
+  if (view.signedIn && view.state.me) await online("PATCH", "/me", { language: wanted });
 }
 
 const reload = async () => {
@@ -297,10 +305,12 @@ async function registerBrowser() {
     subscription = null;
   }
   subscription ??= await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(pushKey) });
-  if (registered === me.id + subscription.endpoint) return;
+  // Le serveur écrit les notifications dans la langue du compte ou, sans choix, dans celle de ce navigateur
+  const registration = `${me.id} ${language()} ${subscription.endpoint}`;
+  if (registered === registration) return;
   const { p256dh, auth } = subscription.toJSON().keys!;
-  await call("PUT", `/devices/${device}`, { token: subscription.endpoint, p256dh, auth });
-  registered = me.id + subscription.endpoint;
+  await call("PUT", `/devices/${device}`, { token: subscription.endpoint, p256dh, auth, language: language() });
+  registered = registration;
 }
 
 export async function allowAlerts(accepted: boolean) {

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { listen, online, signIn, signOut, synchronise, useView } from "./engine";
 import { History, Home } from "./Home";
-import { HouseholdPage, Settings } from "./Household";
+import { HouseholdPage, LanguageChoice, Settings } from "./Household";
+import { t } from "./i18n";
 import { ListPage } from "./List";
 import { MAX_NAME } from "./texts";
 import { AskName, Empty, Field, go, Page, Toaster, usePath, useWork } from "./ui";
@@ -32,8 +33,8 @@ function Screens() {
   if (path.startsWith("/liste/")) {
     const list = state.lists[path.slice("/liste/".length)];
     if (list && list.deletedAt === null) return <ListPage key={list.id} list={list} />;
-    return <Page title="Liste" back={() => go("/", true)}>
-      <Empty title="Liste introuvable" hint={offline ? "Elle apparaîtra au retour du réseau." : "Elle a peut-être été supprimée."} />
+    return <Page title={t("list")} back={() => go("/", true)}>
+      <Empty title={t("listMissing")} hint={t(offline ? "listMissingOffline" : "listMissingDeleted")} />
     </Page>;
   }
   return <Home household={me.household!} />;
@@ -41,13 +42,15 @@ function Screens() {
 
 function Welcome() {
   const { state } = useView();
+  const name = t("appName");
+  useEffect(() => { document.title = name; }, [name]);
   return (
     <main className="centered">
       <img className="app-icon" src="/icon-192.png" alt="" />
-      <h1>Ma liste de courses</h1>
-      <p className="muted">{state.me ? "Votre session est terminée. Connectez-vous à nouveau : vos modifications en attente sont gardées."
-        : "Les listes de votre foyer, à jour partout."}</p>
-      <button type="button" className="primary" onClick={signIn}>Se connecter</button>
+      <h1>{name}</h1>
+      <p className="muted">{t(state.me ? "sessionEnded" : "tagline")}</p>
+      <button type="button" className="primary" onClick={signIn}>{t("signIn")}</button>
+      <LanguageChoice />
     </main>
   );
 }
@@ -61,27 +64,27 @@ function Join() {
   // Première ouverture : le serveur n'a pas encore répondu
   if (!me) return (
     <main className="centered" role="status">
-      <p>{offline ? "Le serveur ne répond pas. Vérifiez votre connexion Internet." : "Chargement de vos listes…"}</p>
-      {offline && <button type="button" className="primary" onClick={() => void synchronise()}>Réessayer</button>}
+      <p>{t(offline ? "errorOffline" : "loading")}</p>
+      {offline && <button type="button" className="primary" onClick={() => void synchronise()}>{t("retry")}</button>}
     </main>
   );
   return (
     <main className="centered">
-      <h1>Bienvenue {me.first_name}</h1>
-      <p>Saisissez le code reçu d'un membre de votre foyer.</p>
+      <h1>{t("welcome", { name: me.first_name })}</h1>
+      <p>{t("enterCode")}</p>
       <form onSubmit={(e) => {
         e.preventDefault();
         if (code.trim()) void work(() => online("POST", "/household/join", { code: code.trim() }));
       }}>
-        <Field label="Code d'invitation" value={code} change={setCode} max={40} />
+        <Field label={t("invitationCode")} value={code} change={setCode} max={40} />
         {error}
-        <button className="primary" disabled={!code.trim() || busy}>Rejoindre le foyer</button>
+        <button className="primary" disabled={!code.trim() || busy}>{t("joinHousehold")}</button>
       </form>
       <hr />
-      <p>Vous êtes la première personne de votre foyer ?</p>
-      <button type="button" className="outlined" disabled={busy} onClick={() => setNaming(true)}>Créer un foyer</button>
-      <button type="button" className="text" disabled={busy} onClick={() => void work(signOut)}>Se déconnecter</button>
-      {naming && <AskName title="Créer un foyer" action="Créer" max={MAX_NAME} close={() => setNaming(false)}
+      <p>{t("firstPerson")}</p>
+      <button type="button" className="outlined" disabled={busy} onClick={() => setNaming(true)}>{t("createHousehold")}</button>
+      <button type="button" className="text" disabled={busy} onClick={() => void work(signOut)}>{t("signOut")}</button>
+      {naming && <AskName title={t("createHousehold")} action={t("create")} max={MAX_NAME} close={() => setNaming(false)}
         named={(name) => void work(() => online("POST", "/household", { name }))} />}
     </main>
   );

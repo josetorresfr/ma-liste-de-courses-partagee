@@ -14,7 +14,7 @@ let s: State;
 let list: string;
 beforeEach(() => {
   s = empty();
-  know(s, { id: "marie", first_name: "Marie", household: null, notifications: { lists: true, items: true, purchases: true } });
+  know(s, { id: "marie", first_name: "Marie", household: null, notifications: { lists: true, items: true, purchases: true }, language: null });
   list = createList(s, "Marché");
 });
 function bought(name: string, lat: number, at = Date.now()) {

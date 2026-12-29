@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import fr.josetorres.listecourses.Household
@@ -49,13 +50,13 @@ fun HomeScreen(model: MainViewModel, household: Household, open: (String) -> Uni
     Page(
         model, household.name,
         actions = {
-            IconAction(R.drawable.ic_history, "Historique") { go("history") }
-            Menu("Autres écrans", "Foyer" to { go("household") }, "Réglages" to { go("settings") })
+            IconAction(R.drawable.ic_history, stringResource(R.string.history)) { go("history") }
+            Menu(stringResource(R.string.other_screens), stringResource(R.string.household) to { go("household") }, stringResource(R.string.settings) to { go("settings") })
         },
         button = {
             // Material rend le texte muet pour les lecteurs d'écran : l'icône porte le nom
             ExtendedFloatingActionButton(
-                { Text("Nouvelle liste") }, { Icon(painterResource(R.drawable.ic_add), "Nouvelle liste") }, { creating = true },
+                { Text(stringResource(R.string.new_list)) }, { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.new_list)) }, { creating = true },
                 containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary,
             )
         },
@@ -66,13 +67,13 @@ fun HomeScreen(model: MainViewModel, household: Household, open: (String) -> Uni
         ) {
             item { Notices(model) }
             if (lists.isEmpty()) item {
-                Empty("Aucune liste en cours", "Créez-en une : tout le foyer la verra aussitôt.", Modifier.fillParentMaxHeight(0.7f))
+                Empty(stringResource(R.string.no_list), stringResource(R.string.no_list_hint), Modifier.fillParentMaxHeight(0.7f))
             }
             items(lists, { it.id }) { ListCard(model, it, model.items[it.id].orEmpty()) { open(it.id) } }
         }
     }
     AlertIntroduction(model)
-    if (creating) AskName("Nouvelle liste", "Créer", MAX_NAME, close = { creating = false }) { name ->
+    if (creating) AskName(stringResource(R.string.new_list), stringResource(R.string.create), MAX_NAME, close = { creating = false }) { name ->
         model.act { open(createList(name)) }
     }
 }
@@ -88,7 +89,7 @@ private fun ListCard(model: MainViewModel, list: ShoppingList, items: List<Item>
             Column(Modifier.weight(1f).padding(vertical = 8.dp), Arrangement.spacedBy(6.dp)) {
                 Text(list.name, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (items.isEmpty()) "Vide" else "$bought sur ${items.size}",
+                    if (items.isEmpty()) stringResource(R.string.list_nothing) else stringResource(R.string.progress, bought, items.size),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                 )
                 if (items.isNotEmpty()) LinearProgressIndicator(
@@ -108,22 +109,24 @@ fun ListMenu(model: MainViewModel, list: ShoppingList, items: List<Item>, done: 
     val close = { asking = null }
     val putAway = { done(); model.act { archive(list.id) } }
     Menu(
-        "Actions sur ${list.name}",
-        "Renommer" to { asking = "rename" },
-        "Archiver" to { putAway(); Unit },
-        "Supprimer" to { asking = if (items.any { it.bought }) "keep" else "delete" },
+        stringResource(R.string.actions_on, list.name),
+        stringResource(R.string.rename) to { asking = "rename" },
+        stringResource(R.string.archive) to { putAway(); Unit },
+        stringResource(R.string.delete) to { asking = if (items.any { it.bought }) "keep" else "delete" },
     )
     when (asking) {
-        "rename" -> AskName("Renommer la liste", "Renommer", MAX_NAME, list.name, close) { name ->
+        "rename" -> AskName(stringResource(R.string.rename_list), stringResource(R.string.rename), MAX_NAME, list.name, close) { name ->
             model.act { renameList(list.id, name) }
         }
-        "delete" -> Confirm("Supprimer « ${list.name} » ?", "Elle disparaîtra pour tout le foyer.", "Supprimer", close) {
+        "delete" -> Confirm(
+            stringResource(R.string.delete_list, list.name), stringResource(R.string.delete_list_hint), stringResource(R.string.delete), close,
+        ) {
             done()
             model.act { deleteList(list.id) }
         }
         "keep" -> Confirm(
-            "Archiver plutôt ?", "« ${list.name} » contient un achat : elle ne peut pas être supprimée, mais elle peut rejoindre l'historique.",
-            "Archiver", close,
+            stringResource(R.string.archive_instead), stringResource(R.string.archive_instead_hint, list.name),
+            stringResource(R.string.archive), close,
         ) { putAway() }
     }
 }
@@ -134,6 +137,7 @@ fun ListMenu(model: MainViewModel, list: ShoppingList, items: List<Item>, done: 
 fun HistoryScreen(model: MainViewModel, back: () -> Unit, open: (String) -> Unit) {
     var search by rememberSaveable { mutableStateOf("") }
     val wanted = plain(search)
+    val locale = locale()
     val all = model.lists.orEmpty().filter { it.archivedAt != null }.sortedByDescending { it.archivedAt }
     fun shops(list: ShoppingList) = model.items[list.id].orEmpty().mapNotNull { it.store }
     var brand by rememberSaveable { mutableStateOf<String?>(null) }
@@ -146,27 +150,28 @@ fun HistoryScreen(model: MainViewModel, back: () -> Unit, open: (String) -> Unit
     }.filter { list ->
         wanted.isEmpty() || wanted in plain(list.name) || model.items[list.id].orEmpty().any { wanted in plain(it.name) }
     }
-    Page(model, "Historique", back) { padding ->
+    Page(model, stringResource(R.string.history), back) { padding ->
         Column(Modifier.padding(padding)) {
-            if (all.isEmpty()) return@Column Empty("Aucune liste archivée", "Une liste rejoint l'historique quand tout y est acheté, ou quand vous l'archivez.")
+            if (all.isEmpty()) return@Column Empty(stringResource(R.string.no_archive), stringResource(R.string.no_archive_hint))
             OutlinedTextField(
                 search, { search = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Liste ou article") }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
-                trailingIcon = { if (search.isNotEmpty()) IconAction(R.drawable.ic_close, "Effacer la recherche") { search = "" } },
+                placeholder = { Text(stringResource(R.string.search_history)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) },
+                trailingIcon = { if (search.isNotEmpty()) IconAction(R.drawable.ic_close, stringResource(R.string.clear_search)) { search = "" } },
                 singleLine = true,
             )
             Filters(brands, brand) { brand = it }
             Filters(communes, commune) { commune = it }
             LazyColumn(Modifier.fillMaxSize()) {
-                if (found.isEmpty()) item { Empty("Aucun résultat", "Essayez un autre mot ou un autre magasin.") }
-                for ((month, lists) in found.groupBy { month(it.archivedAt!!) }) {
+                if (found.isEmpty()) item { Empty(stringResource(R.string.no_result), stringResource(R.string.no_result_hint)) }
+                for ((month, lists) in found.groupBy { month(it.archivedAt!!, locale) }) {
                     item(month) { SectionTitle(month) }
                     items(lists, { it.id }) { list ->
                         val items = model.items[list.id].orEmpty()
                         Column(Modifier.fillMaxWidth().clickable { open(list.id) }.padding(horizontal = 16.dp, vertical = 12.dp)) {
                             Text(list.name, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Archivée le ${day(list.archivedAt!!)} · ${items.count { it.bought }} sur ${items.size}",
+                                stringResource(R.string.archived_on, day(list.archivedAt!!, locale)) + " · " +
+                                    stringResource(R.string.progress, items.count { it.bought }, items.size),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                             )
                             FlowRow(Modifier.padding(top = 6.dp), Arrangement.spacedBy(8.dp), Arrangement.spacedBy(6.dp)) {

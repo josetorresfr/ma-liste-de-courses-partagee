@@ -133,7 +133,8 @@ def website(username, password):
     status, _, headers = call("POST", form, form={"username": username, "password": password}, opener=opener)
     assert status == 302
     status, page = follow(headers["Location"])
-    assert status == 200 and "Télécharger l’application" in page, page
+    assert status == 200 and "Télécharger l’application" in page and "Download the application" in page, page
+    assert call("GET", f"{PUBLIC}/application/language.js", opener=opener)[0] == 200
     # 404 tant qu'aucune application n'est déposée dans APK_DIR
     with contextlib.suppress(urllib.error.HTTPError), opener.open(apk, timeout=30) as r:
         assert r.headers["Content-Type"] == "application/vnd.android.package-archive"
@@ -147,6 +148,8 @@ def website(username, password):
         status = call("PATCH", f"{api}/me/notifications", choice, opener=opener, origin=origin)[0]
         assert status == 403, f"une page étrangère écrit avec le cookie ({origin})"
     assert call("PATCH", f"{api}/me/notifications", choice, opener=opener, origin=PUBLIC)[0] == 200
+    status, me, _ = call("PATCH", f"{api}/me", {"language": "en"}, opener=opener, origin=PUBLIC)
+    assert status == 200 and me["language"] == "en", me
     assert call("GET", f"{api}/me", token="faux")[0] == 401
     follow("/oauth2/sign_out?rd=/")
     assert call("GET", f"{api}/me", opener=opener)[0] == 401
@@ -229,6 +232,10 @@ def main():
         assert call("GET", PUBLIC + closed)[0] == 404, closed
     signup = f"{PUBLIC}/auth/realms/{REALM}/protocol/openid-connect/registrations?client_id=listecourses-android"
     assert call("GET", f"{signup}&response_type=code&redirect_uri={RETURN}")[0] == 400, "inscription ouverte"
+    page = f"{PUBLIC}/auth/realms/{REALM}/protocol/openid-connect/auth?client_id=listecourses-android"
+    page += f"&response_type=code&redirect_uri={RETURN}&scope=openid&code_challenge={'a' * 43}&code_challenge_method=S256"
+    for language, words in (("fr", "Mot de passe"), ("en", "My shopping list")):
+        assert words in call("GET", f"{page}&ui_locales={language}")[1], f"page de connexion : {language}"
     print("  façade, API fermée sans jeton, console invisible : ok")
 
     accounts = []

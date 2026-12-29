@@ -2,6 +2,7 @@ package fr.josetorres.listecourses
 
 import android.app.Application
 import android.content.Intent
+import android.content.res.Resources
 import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,11 +17,11 @@ import org.json.JSONObject
 import java.io.IOException
 
 private val MESSAGES = mapOf(
-    "INVITATION_INVALID" to "Ce code est faux, expiré ou déjà utilisé.",
-    "ALREADY_IN_HOUSEHOLD" to "Vous appartenez déjà à un foyer.",
-    "HOUSEHOLDS_CLOSED" to "La création de foyer est fermée. Demandez un code d'invitation.",
-    "ADMINISTRATOR_MUST_STAY" to "Désignez d'abord un autre administrateur.",
-    "ADMINISTRATOR_ONLY" to "Cette action est réservée à l'administrateur du foyer.",
+    "INVITATION_INVALID" to R.string.error_invitation_invalid,
+    "ALREADY_IN_HOUSEHOLD" to R.string.error_already_in_household,
+    "HOUSEHOLDS_CLOSED" to R.string.error_households_closed,
+    "ADMINISTRATOR_MUST_STAY" to R.string.error_administrator_must_stay,
+    "ADMINISTRATOR_ONLY" to R.string.error_administrator_only,
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -72,7 +73,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ready = true
         }
         app.account.session.into { session = it }
-        app.library.me.into { me = it }
+        app.library.me.into {
+            me = it
+            it?.language?.let(app::speak)
+        }
         app.library.lists.into { lists = it }
         app.library.items.into { all -> items = all.groupBy { it.listId } }
         app.library.waiting.into { waiting = it }
@@ -139,7 +143,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun refresh() = work { app.trySynchronise() }
 
-    fun signIn(open: (Intent) -> Unit) = work { open(app.account.signInPage()) }
+    fun signIn(language: String, open: (Intent) -> Unit) = work { open(app.account.signInPage(language)) }
 
     fun signedIn(answer: Intent) = work {
         app.account.finishSignIn(answer)
@@ -154,14 +158,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun online(method: String, path: String, body: JSONObject? = null, done: (JSONObject) -> Unit = {}) =
         work { done(app.online(method, path, body)) }
 
-    fun noticeTexts(): List<Pair<Notice, String>> = notices.mapNotNull { notice ->
+    /** Affichée tout de suite, puis gardée avec le compte. */
+    fun speak(language: String) {
+        app.speak(language)
+        online("PATCH", "/me", JSONObject().put("language", language))
+    }
+
+    fun noticeTexts(words: Resources): List<Pair<Notice, String>> = notices.mapNotNull { notice ->
         val item = items.values.flatten().find { it.id == notice.target }
         val list = lists?.find { it.id == notice.target }
+        fun aboutItem(named: Int, someone: Int) =
+            item?.let { if (it.buyerName == null) words.getString(someone, it.name) else words.getString(named, it.buyerName, it.name) }
         when (notice.kind) {
-            "DOUBLE" -> item?.let { "${it.buyerName ?: "Quelqu'un"} avait déjà acheté « ${it.name} » : vous l'avez peut-être en double." }
-            "NOT_DELETED" -> item?.let { "« ${it.name} » n'est pas supprimé : ${it.buyerName ?: "quelqu'un"} l'a acheté entre-temps." }
-            "LIST_HAS_PURCHASES" -> list?.let { "« ${it.name} » n'est pas supprimée : un article y a été acheté. Vous pouvez l'archiver." }
-            "LIST_CHANGED" -> list?.let { "« ${it.name} » n'est pas supprimée : un article vient d'y être ajouté." }
+            "DOUBLE" -> aboutItem(R.string.notice_double, R.string.notice_double_someone)
+            "NOT_DELETED" -> aboutItem(R.string.notice_not_deleted, R.string.notice_not_deleted_someone)
+            "LIST_HAS_PURCHASES" -> list?.let { words.getString(R.string.notice_list_purchases, it.name) }
+            "LIST_CHANGED" -> list?.let { words.getString(R.string.notice_list_changed, it.name) }
             else -> null
         }?.let { notice to it }
     }
@@ -179,10 +191,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (e != AuthorizationException.GeneralErrors.USER_CANCELED_AUTH_FLOW) {
                     Log.w("Main", "failed: $e")
                     error = when (e) {
-                        is ApiError -> MESSAGES[e.code] ?: "Cette action n'a pas abouti (${e.code ?: e.status})."
+                        is ApiError -> MESSAGES[e.code]?.let(app.words::getString) ?: app.words.getString(R.string.error_action, e.code ?: "${e.status}")
                         is SignedOut -> null
-                        is IOException -> "Le serveur ne répond pas. Vérifiez votre connexion Internet."
-                        else -> "La connexion n'a pas abouti. Réessayez."
+                        is IOException -> app.words.getString(R.string.error_offline)
+                        else -> app.words.getString(R.string.error_sign_in)
                     }
                 }
             } finally {

@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -35,12 +37,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import fr.josetorres.listecourses.BuildConfig
 import fr.josetorres.listecourses.MAX_NAME
 import fr.josetorres.listecourses.MainViewModel
 import fr.josetorres.listecourses.Me
+import fr.josetorres.listecourses.R
 import org.json.JSONObject
 
 @Composable
@@ -58,53 +66,53 @@ private fun Form(model: MainViewModel, title: String, back: () -> Unit, content:
 fun HouseholdScreen(model: MainViewModel, me: Me, back: () -> Unit) {
     val household = me.household ?: return
     val context = LocalContext.current
+    val words = LocalResources.current
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
     val close = { asking = null }
 
     fun invite() = model.online("POST", "/household/invitations") {
-        val text = "Rejoignez notre liste de courses : ouvrez « Ma liste de courses » et saisissez le code " +
-            "${it.getString("code")}. Il est valable 7 jours, pour une seule personne."
+        val text = words.getString(R.string.invitation_message, it.getString("code"))
         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-        context.startActivity(Intent.createChooser(send, "Envoyer l'invitation"))
+        context.startActivity(Intent.createChooser(send, words.getString(R.string.send_invitation)))
     }
 
-    Form(model, "Foyer", back) {
+    Form(model, stringResource(R.string.household), back) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(household.name, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-            if (me.administrator) TextButton({ asking = "rename" }) { Text("Renommer") }
+            if (me.administrator) TextButton({ asking = "rename" }) { Text(stringResource(R.string.rename)) }
         }
         for (member in household.members) {
             Row(Modifier.heightIn(56.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(if (member.id == me.id) "${member.name} (vous)" else member.name, style = MaterialTheme.typography.bodyLarge)
-                    if (member.administrator) Text("Administrateur", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(if (member.id == me.id) stringResource(R.string.you, member.name) else member.name, style = MaterialTheme.typography.bodyLarge)
+                    if (member.administrator) Text(stringResource(R.string.administrator), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (me.administrator && member.id != me.id) Menu(
-                    "Actions sur ${member.name}",
-                    "Désigner administrateur" to { asking = "promote ${member.id}" },
-                    "Retirer du foyer" to { asking = "remove ${member.id}" },
+                    stringResource(R.string.actions_on, member.name),
+                    stringResource(R.string.make_administrator) to { asking = "promote ${member.id}" },
+                    stringResource(R.string.remove_member) to { asking = "remove ${member.id}" },
                 )
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
-        if (me.administrator) Button(::invite, Modifier.fillMaxWidth().heightIn(52.dp), !model.busy) { Text("Inviter une personne") }
-        else Text("L'administrateur du foyer invite les nouveaux membres.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedButton({ asking = "leave" }, Modifier.fillMaxWidth().heightIn(52.dp), !model.busy) { Text("Quitter le foyer") }
+        if (me.administrator) Button(::invite, Modifier.fillMaxWidth().heightIn(52.dp), !model.busy) { Text(stringResource(R.string.invite)) }
+        else Text(stringResource(R.string.invite_administrator), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton({ asking = "leave" }, Modifier.fillMaxWidth().heightIn(52.dp), !model.busy) { Text(stringResource(R.string.leave)) }
     }
 
     val chosen = household.members.find { it.id == asking?.substringAfter(' ') }
     when (asking?.substringBefore(' ')) {
-        "rename" -> AskName("Renommer le foyer", "Renommer", MAX_NAME, household.name, close) {
+        "rename" -> AskName(stringResource(R.string.rename_household), stringResource(R.string.rename), MAX_NAME, household.name, close) {
             model.online("PATCH", "/household", JSONObject().put("name", it))
         }
         "promote" -> if (chosen != null) Confirm(
-            "Désigner ${chosen.name} ?", "Vous ne serez plus administrateur du foyer.", "Désigner", close,
+            stringResource(R.string.promote_title, chosen.name), stringResource(R.string.promote_text), stringResource(R.string.promote), close,
         ) { model.online("PUT", "/household/administrator", JSONObject().put("member_id", chosen.id)) }
         "remove" -> if (chosen != null) Confirm(
-            "Retirer ${chosen.name} ?", "Cette personne ne verra plus les listes du foyer. Ses achats restent dans l'historique.", "Retirer", close,
+            stringResource(R.string.remove_title, chosen.name), stringResource(R.string.remove_text), stringResource(R.string.remove), close,
         ) { model.online("DELETE", "/household/members/${chosen.id}") }
         "leave" -> Confirm(
-            "Quitter le foyer ?", "Vous ne verrez plus ses listes. Pour revenir, il faudra un nouveau code d'invitation.", "Quitter", close,
+            stringResource(R.string.leave_title), stringResource(R.string.leave_text), stringResource(R.string.leave_action), close,
         ) { model.online("DELETE", "/household/members/${me.id}") }
     }
 }
@@ -122,14 +130,14 @@ private fun LocationSettings(model: MainViewModel) {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         }
     }
-    Toggle("Reconnaître le magasin", model.locationWanted, "Utilise la position du téléphone, seulement au moment d'un achat.", change = model::wantLocation)
+    Toggle(stringResource(R.string.location_setting), model.locationWanted, stringResource(R.string.location_setting_hint), change = model::wantLocation)
     if (model.locationWanted && !model.locationAllowed) {
-        Text("La position précise n'est pas autorisée : le magasin se choisit à la main.", color = muted)
-        OutlinedButton({ ask.launch(LOCATION) }, Modifier.fillMaxWidth().heightIn(52.dp)) { Text("Autoriser la position précise") }
+        Text(stringResource(R.string.location_not_allowed), color = muted)
+        OutlinedButton({ ask.launch(LOCATION) }, Modifier.fillMaxWidth().heightIn(52.dp)) { Text(stringResource(R.string.location_allow)) }
     }
     Text(
-        if (model.storeCount == 0) "Le répertoire des magasins n'est pas encore reçu."
-        else "%,d magasins connus. © les contributeurs d'OpenStreetMap.".format(java.util.Locale.FRENCH, model.storeCount),
+        if (model.storeCount == 0) stringResource(R.string.stores_missing)
+        else stringResource(R.string.stores_known, "%,d".format(locale(), model.storeCount)),
         color = muted,
     )
 }
@@ -150,20 +158,20 @@ private fun Toggle(title: String, on: Boolean, detail: String? = null, enabled: 
 @Composable
 private fun AlertSettings(model: MainViewModel, me: Me) {
     val context = LocalContext.current
-    Text("Me prévenir quand un autre membre", style = MaterialTheme.typography.titleMedium)
+    Text(stringResource(R.string.alerts_heading), style = MaterialTheme.typography.titleMedium)
     for ((key, title, on) in listOf(
-        Triple("lists", "Crée une liste", me.wanted.lists),
-        Triple("items", "Ajoute un article", me.wanted.items),
-        Triple("purchases", "Achète un article", me.wanted.purchases),
-    )) Toggle(title, on, enabled = !model.busy) { model.online("PATCH", "/me/notifications", JSONObject().put(key, it)) }
+        Triple("lists", R.string.alerts_lists, me.wanted.lists),
+        Triple("items", R.string.alerts_items, me.wanted.items),
+        Triple("purchases", R.string.alerts_purchases, me.wanted.purchases),
+    )) Toggle(stringResource(title), on, enabled = !model.busy) { model.online("PATCH", "/me/notifications", JSONObject().put(key, it)) }
     if (!model.alertsAllowed) {
-        Text("Ce téléphone n'autorise pas les notifications de l'application.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.alerts_blocked), color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedButton(
             {
                 context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
             },
             Modifier.fillMaxWidth().heightIn(52.dp),
-        ) { Text("Autoriser les notifications") }
+        ) { Text(stringResource(R.string.alerts_allow)) }
     }
 }
 
@@ -174,16 +182,25 @@ fun AlertIntroduction(model: MainViewModel) {
     if (Build.VERSION.SDK_INT < 33 || !model.alertsAvailable || model.alertsAllowed || model.alertsExplained) return
     AlertDialog(
         model::alertsExplained,
-        { TextButton({ model.alertsExplained(); ask.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Continuer") } },
-        dismissButton = { TextButton(model::alertsExplained) { Text("Non merci") } },
-        title = { Text("Suivre les courses du foyer ?") },
+        { TextButton({ model.alertsExplained(); ask.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text(stringResource(R.string.go_on)) } },
+        dismissButton = { TextButton(model::alertsExplained) { Text(stringResource(R.string.no_thanks)) } },
+        title = { Text(stringResource(R.string.alerts_title)) },
         text = {
-            Text(
-                "Une notification peut vous dire qu'un membre a créé une liste, ajouté un article ou fait un achat. " +
-                    "Chaque type se coupe dans les réglages. Leur texte passe par Google.",
-            )
+            Text(stringResource(R.string.alerts_text))
         },
     )
+}
+
+/** La langue suit le compte, donc tous les appareils. */
+@Composable
+private fun LanguageSettings(model: MainViewModel) {
+    val current = stringResource(R.string.language_code)
+    Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium)
+    Row(Modifier.selectableGroup(), Arrangement.spacedBy(8.dp)) {
+        for ((code, name) in listOf("fr" to "Français", "en" to "English")) FilterChip(
+            code == current, { model.speak(code) }, { Text(name) }, Modifier.semantics { role = Role.RadioButton }, enabled = !model.busy,
+        )
+    }
 }
 
 @Composable
@@ -191,9 +208,11 @@ fun SettingsScreen(model: MainViewModel, me: Me, back: () -> Unit) {
     val context = LocalContext.current
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
     val close = { asking = null }
-    Form(model, "Réglages", back) {
+    Form(model, stringResource(R.string.settings), back) {
         Text(me.name, style = MaterialTheme.typography.headlineSmall)
-        Text("Votre prénom et votre identifiant se changent chez l'administrateur du serveur.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.name_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        LanguageSettings(model)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         LocationSettings(model)
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -201,26 +220,26 @@ fun SettingsScreen(model: MainViewModel, me: Me, back: () -> Unit) {
             AlertSettings(model, me)
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
-        OutlinedButton({ asking = "out" }, Modifier.fillMaxWidth().heightIn(52.dp), !model.busy) { Text("Se déconnecter") }
-        TextButton({ asking = "delete" }, enabled = !model.busy) { Text("Supprimer mon compte", color = MaterialTheme.colorScheme.error) }
+        OutlinedButton({ asking = "out" }, Modifier.fillMaxWidth().heightIn(52.dp), !model.busy) { Text(stringResource(R.string.sign_out)) }
+        TextButton({ asking = "delete" }, enabled = !model.busy) { Text(stringResource(R.string.delete_account), color = MaterialTheme.colorScheme.error) }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Text("Version ${BuildConfig.VERSION_NAME}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton({ asking = "legal" }) { Text("Licences") }
+        Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        TextButton({ asking = "legal" }) { Text(stringResource(R.string.licences)) }
     }
     when (asking) {
         "out" -> Confirm(
-            "Se déconnecter ?",
-            if (model.waiting == 0) "Vos listes restent sur le serveur."
-            else "${model.waiting} modification(s) pas encore envoyée(s) seront perdues. Attendez le retour du réseau pour les garder.",
-            "Se déconnecter", close, model::signOut,
+            stringResource(R.string.sign_out_title),
+            if (model.waiting == 0) stringResource(R.string.sign_out_safe)
+            else pluralStringResource(R.plurals.sign_out_waiting, model.waiting, model.waiting),
+            stringResource(R.string.sign_out), close, model::signOut,
         )
         "delete" -> Confirm(
-            "Supprimer votre compte ?",
-            "C'est définitif. Vos articles et vos achats restent dans les listes du foyer, sous la mention « Ancien membre ».",
-            "Supprimer", close, model::deleteAccount,
+            stringResource(R.string.delete_account_title),
+            stringResource(R.string.delete_account_text),
+            stringResource(R.string.delete), close, model::deleteAccount,
         )
         "legal" -> Confirm(
-            "Licences", context.assets.open("licenses.txt").bufferedReader().use { it.readText() }, "Fermer", close,
+            stringResource(R.string.licences), context.assets.open("licenses.txt").bufferedReader().use { it.readText() }, stringResource(R.string.close), close,
         ) {}
     }
 }

@@ -165,7 +165,7 @@ Sans réseau, toutes les actions sur les listes et les articles restent possible
 - **HLG-4** : la connexion et la gestion du foyer demandent du réseau.
 - **HLG-5** : la position est relevée au moment de l’achat, même sans réseau. Le magasin est recherché dans le répertoire du téléphone, ou au retour du réseau hors de la zone habituelle.
 - **HLG-6** : l’historique des 12 derniers mois reste consultable sans réseau.
-- **HLG-7** : sans réseau, la dictée ne fonctionne que si le téléphone dispose de la reconnaissance vocale du français hors ligne. Sinon, l’application le signale.
+- **HLG-7** : sans réseau, la dictée ne fonctionne que si le téléphone dispose de la reconnaissance vocale hors ligne de la langue affichée. Sinon, l’application le signale.
 
 Quand deux membres modifient la même chose avant de se synchroniser, ces règles s’appliquent :
 
@@ -224,7 +224,7 @@ Le partage entre téléphones impose un service en ligne qui gère les comptes, 
 - **GEN-2** : un article validé change d’état immédiatement à l’écran, avec ou sans réseau.
 - **GEN-3** : les échanges sont chiffrés, et le mot de passe n’est jamais conservé en clair.
 - **GEN-4** : un foyer n’accède jamais aux données d’un autre.
-- **GEN-5** : l’application est en français et suit le thème clair ou sombre du téléphone.
+- **GEN-5** : l’application et le site sont en français et en anglais. Ils suivent la langue du téléphone ou du navigateur, et sont en français si elle n’est ni l’une ni l’autre. L’utilisateur peut changer de langue dans les réglages : ce choix suit son compte sur tous ses appareils, notifications comprises. L’application suit aussi le thème clair ou sombre du téléphone.
 - **GEN-6** : les textes suivent la taille de police du téléphone, et l’état d’un article ne repose pas sur la seule couleur.
 - **GEN-7** : la position d’achat sert uniquement à trouver le magasin. Elle n’est jamais montrée aux autres membres, qui ne voient que le magasin, et elle est effacée dès que le magasin est connu, ou après 30 jours sinon. Seuls le magasin et sa commune sont conservés avec l’article.
 - **GEN-8** : la position n’est jamais relevée en arrière-plan ni en dehors d’un achat.

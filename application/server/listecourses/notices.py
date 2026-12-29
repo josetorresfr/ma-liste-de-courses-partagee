@@ -66,25 +66,32 @@ def record(db: Session, user: User, list: ShoppingList, kind: Kind, item: uuid.U
     db.execute(select(func.pg_notify(CHANNEL, "")))
 
 
-def text(db: Session, notice: Notice) -> str | None:
-    """Le texte affiché, ou None s'il n'y a plus rien à annoncer."""
+def texts(db: Session, notice: Notice) -> dict[str, str] | None:
+    """Le texte affiché, par langue, ou None s'il n'y a plus rien à annoncer."""
     list = db.get_one(ShoppingList, notice.list_id)
     if list.deleted_at:
         return None
     who = db.get_one(User, notice.author_id).first_name
     if notice.kind == "list":
-        return f"{who} a créé la liste « {list.name} »"
+        return {
+            "fr": f"{who} a créé la liste « {list.name} »",
+            "en": f"{who} created the list “{list.name}”",
+        }
     live = db.scalars(select(Item).where(Item.list_id == list.id, Item.deleted_at.is_(None))).all()
     concerned = [item for item in live if item.id in notice.items]
     if notice.kind == "purchase":
         concerned = [item for item in concerned if item.purchase_id and item.buyer_id == notice.author_id]
     if not concerned:
         return None
-    what = concerned[0].name if len(concerned) == 1 else f"{len(concerned)} articles"
+    one = concerned[0].name if len(concerned) == 1 else None
+    fr, en = one or f"{len(concerned)} articles", one or f"{len(concerned)} items"
     if notice.kind == "item":
-        return f"{who} a ajouté {what} à « {list.name} »"
+        return {"fr": f"{who} a ajouté {fr} à « {list.name} »", "en": f"{who} added {en} to “{list.name}”"}
     bought = sum(item.purchase_id is not None for item in live)
-    return f"{who} a acheté {what} (« {list.name} », {bought} sur {len(live)})"
+    return {
+        "fr": f"{who} a acheté {fr} (« {list.name} », {bought} sur {len(live)})",
+        "en": f"{who} bought {en} (“{list.name}”, {bought} of {len(live)})",
+    }
 
 
 @dataclass
@@ -109,10 +116,10 @@ def pending(db: Session) -> list[Message]:
     waiting = select(Notice).where(Notice.version > Notice.sent, Notice.changed_at > now() - TOO_LATE)
     messages = []
     for notice in db.scalars(waiting.order_by(Notice.changed_at)).all():
-        words = text(db, notice)
+        words = texts(db, notice)
         wanted = {"list": User.notify_lists, "item": User.notify_items, "purchase": User.notify_purchases}
         devices = (
-            select(Device)
+            select(Device, func.coalesce(User.language, Device.language, "fr"))
             .join(User, User.id == Device.user_id)
             .join(Member, Member.user_id == User.id)
             .where(Member.household_id == notice.household_id, User.id != notice.author_id)
@@ -123,11 +130,15 @@ def pending(db: Session) -> list[Message]:
             "version": str(notice.version),
             "kind": notice.kind,
             "list": str(notice.list_id),
-            "text": words or "",
         }
         targets = [
-            Target(d.token, d.p256dh, d.auth, data | {"user": str(d.user_id)})
-            for d in (db.scalars(devices) if words else [])
+            Target(
+                d.token,
+                d.p256dh,
+                d.auth,
+                data | {"user": str(d.user_id), "language": language, "text": words[language]},
+            )
+            for d, language in (db.execute(devices) if words else [])
         ]
         messages.append(Message(notice.id, notice.version, targets))
     return messages

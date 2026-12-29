@@ -29,8 +29,8 @@ private const val WEEK = 7 * 24 * 3600 * 1000L
 /** Ce que le téléphone retient des dernières notifications. */
 private const val REMEMBERED = 20
 
-/** Les notifications des autres membres du foyer (NOT-1 à NOT-8). Leur texte vient du serveur (notices.py). */
-class Alerts(private val context: Context) {
+/** Les notifications des autres membres du foyer (NOT-1 à NOT-8). Leur texte vient du serveur (notices.py). [words] : dans la langue affichée. */
+class Alerts(private val context: Context, words: Context = context) {
     // À part de la base, que la déconnexion efface
     private val choices = context.getSharedPreferences("notifications", Context.MODE_PRIVATE)
     private val manager = context.getSystemService(NotificationManager::class.java)
@@ -60,22 +60,24 @@ class Alerts(private val context: Context) {
         set(value) = choices.edit().putString("registered", value).apply()
 
     init {
-        // Un canal par type : Android permet aussi de régler le son de chacun
-        manager.createNotificationChannels(
-            listOf("list" to "Nouvelles listes", "item" to "Articles ajoutés", "purchase" to "Achats").map { (id, name) ->
-                NotificationChannel(id, name, NotificationManager.IMPORTANCE_DEFAULT)
-            },
-        )
+        nameChannels(words)
     }
 
+    /** Un canal par type : Android permet aussi de régler le son de chacun. Répété, l'appel ne change que les noms. */
+    fun nameChannels(words: Context) = manager.createNotificationChannels(
+        listOf("list" to R.string.channel_list, "item" to R.string.channel_item, "purchase" to R.string.channel_purchase).map { (id, name) ->
+            NotificationChannel(id, words.getString(name), NotificationManager.IMPORTANCE_DEFAULT)
+        },
+    )
+
     /** Donne au serveur le jeton de ce téléphone, ou le retire si les notifications sont refusées. */
-    suspend fun register(remote: Remote, me: String, find: suspend () -> String? = ::token) = registering.withLock {
+    suspend fun register(remote: Remote, me: String, language: String, find: suspend () -> String? = ::token) = registering.withLock {
         val token = if (allowed) find() ?: return@withLock else null
         // Répété chaque semaine : le serveur a pu oublier ce téléphone
-        val state = if (token == null) "" else "$me ${System.currentTimeMillis() / WEEK} $token"
+        val state = if (token == null) "" else "$me ${System.currentTimeMillis() / WEEK} $language $token"
         if (state == registered) return@withLock
         if (token == null) remote.call("DELETE", "/devices/$device")
-        else remote.call("PUT", "/devices/$device", JSONObject().put("token", token))
+        else remote.call("PUT", "/devices/$device", JSONObject().put("token", token).put("language", language))
         registered = state
     }
 

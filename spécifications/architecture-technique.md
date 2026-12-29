@@ -51,7 +51,7 @@ flowchart LR
 | Mise à jour en direct | Server-Sent Events (SSE) | Un simple flux HTTP suffit, car seul le serveur a quelque chose à annoncer | WebSocket : double sens inutile ; interrogation répétée : batterie |
 | Position | Service de localisation de Google Play | Combine GPS, Wi-Fi et réseau, utile à l’intérieur ; Google Play est déjà requis par FCM | GPS seul : lent et peu fiable en magasin |
 | Magasins | Extrait OpenStreetMap de Geofabrik | Conservation et usage hors ligne permis ; les trois enseignes citées y sont | Google Places : conservation interdite ; Overpass : non prévu pour une application |
-| Dictée d’un article | Reconnaissance vocale d’Android (`SpeechRecognizer`), sur le téléphone si le français y est installé | Gratuite ; détecte elle-même la fin de la phrase | Service vocal sur le serveur : coût et complexité inutiles |
+| Dictée d’un article | Reconnaissance vocale d’Android (`SpeechRecognizer`), sur le téléphone si la langue affichée y est installée | Gratuite ; détecte elle-même la fin de la phrase | Service vocal sur le serveur : coût et complexité inutiles |
 | Diffusion | APK signé, hors Play Store | Chaîne de publication existante | Google Play : exclu de la version 1 |
 
 ## Ce qui est repris de SaveForDidine
@@ -96,7 +96,7 @@ Les écrans du site React, la recherche par assistant IA, le partage de liens et
 
 | Table du serveur | Contenu principal |
 | --- | --- |
-| `users` | Identifiant Keycloak (`sub`), prénom, préférences de notification |
+| `users` | Identifiant Keycloak (`sub`), prénom, langue choisie, préférences de notification |
 | `households` | Nom, révision, administrateur |
 | `members` | Utilisateur et foyer ; **unicité sur l’utilisateur** (FOY-3) |
 | `invitations` | Empreinte du code, expiration à 7 jours, date d’utilisation |
@@ -104,7 +104,7 @@ Les écrans du site React, la recherche par assistant IA, le partage de liens et
 | `items` | Nom, quantité, note, auteur, état, révision ; achat : opération d’origine, acheteur, date, magasin, origine du magasin |
 | `operations` | Identifiants déjà traités et leur résultat, pour ne rien appliquer deux fois |
 | `epoch` | Un numéro qui change après une restauration, pour que les téléphones repartent de zéro |
-| `devices` | Jeton FCM par téléphone, ou adresse Web Push et clés publiques par navigateur |
+| `devices` | Jeton FCM par téléphone, ou adresse Web Push et clés publiques par navigateur ; langue de l’appareil |
 | `notices` | Notifications à envoyer et regroupements en cours |
 | `stores` | Enseigne (`brand:wikidata`), nom, commune, adresse, position, rayon du bâtiment, identifiant OpenStreetMap |
 | `directory` | Dernier import : date, régions, et le fichier compressé des téléphones |
@@ -154,6 +154,10 @@ Le flux se ferme à l’expiration du jeton (5 minutes) et se rouvre avec un nou
 Une liste est classée au moment où son dernier article à acheter est acheté ou supprimé, s’il reste au moins un achat (LIS-4). Un article de nouveau à acheter la rouvre, mais seulement si elle a été classée automatiquement (LIS-8). Une liste réactivée à la main reste ouverte jusqu’au prochain achat qui la termine. Le téléphone applique les mêmes règles sans attendre le serveur.
 
 Annuler un achat désigne l’opération d’achat visée. Une annulation envoyée en retard n’efface donc jamais l’achat d’un autre membre. Si le serveur refuse la suppression d’une liste qui contient un achat fait ailleurs (LIS-5), le téléphone la fait réapparaître et l’explique.
+
+## Langues
+
+Les textes sont dans `values/strings.xml` (français) et `values-en` pour Android, et dans `src/locales` pour le site (i18next). Le serveur n’envoie que des codes d’erreur, que chaque client traduit. Seul le texte des notifications vient de lui : il l’écrit dans la langue du compte ou, sans choix, dans celle que l’appareil a donnée en s’inscrivant. Les pages de connexion suivent le téléphone ou le navigateur, et permettent d’en changer.
 
 ## Site web
 
@@ -251,6 +255,7 @@ Toutes les routes commencent par `/api/v1` et exigent un jeton, sauf mention con
 | --- | --- |
 | `GET /server` | Publique : version et adresse de connexion |
 | `GET`, `DELETE /me` | Profil, suppression du compte |
+| `PATCH /me` | Langue choisie, `fr` ou `en` |
 | `PATCH /me/notifications` | Types de notification voulus |
 | `POST /household`, `PATCH /household` | Créer ou renommer le foyer |
 | `POST /household/invitations`, `POST /household/join` | Inviter, rejoindre |

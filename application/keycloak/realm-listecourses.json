@@ -18,7 +18,7 @@
   "maxFailureWaitSeconds": 900,
   "maxDeltaTimeSeconds": 43200,
   "internationalizationEnabled": true,
-  "supportedLocales": ["fr"],
+  "supportedLocales": ["fr", "en"],
   "defaultLocale": "fr",
   "loginTheme": "listecourses",
   "accessTokenLifespan": 300,

@@ -53,6 +53,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -126,18 +128,18 @@ private fun StoreRow(shop: Shop, pick: () -> Unit) = Row(
 @Composable
 fun StoreDialog(item: Item, close: () -> Unit, change: () -> Unit) = AlertDialog(
     close,
-    { TextButton(change) { Text(if (item.store == null) "Choisir le magasin" else "Changer") } },
-    dismissButton = { TextButton(close) { Text("Fermer") } },
-    title = { Text(item.store?.title ?: "Magasin non précisé") },
+    { TextButton(change) { Text(stringResource(if (item.store == null) R.string.store_choose else R.string.store_change)) } },
+    dismissButton = { TextButton(close) { Text(stringResource(R.string.close)) } },
+    title = { Text(item.store?.title ?: stringResource(R.string.store_unknown)) },
     text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val shop = item.store
-            if (shop == null) Text("« ${item.name} » a été acheté sans magasin reconnu.")
+            if (shop == null) Text(stringResource(R.string.bought_no_store, item.name))
             else {
                 StoreLogo(shop, large = true)
-                Text(shop.address ?: "Adresse inconnue")
+                Text(shop.address ?: stringResource(R.string.address_unknown))
                 Text(
-                    if (item.storeManual) "Choisi à la main" else "Reconnu par la position",
+                    stringResource(if (item.storeManual) R.string.store_manual else R.string.store_located),
                     color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -149,8 +151,8 @@ fun StoreDialog(item: Item, close: () -> Unit, change: () -> Unit) = AlertDialog
 @Composable
 fun QuestionDialog(question: Question, reply: (Shop?) -> Unit) = AlertDialog(
     { reply(null) },
-    { TextButton({ reply(null) }) { Text("Aucun de ceux-là") } },
-    title = { Text("Dans quel magasin êtes-vous ?") },
+    { TextButton({ reply(null) }) { Text(stringResource(R.string.none_of_these)) } },
+    title = { Text(stringResource(R.string.which_store)) },
     text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             for (shop in question.shops) StoreRow(shop) { reply(shop) }
@@ -166,14 +168,11 @@ fun LocationIntroduction(model: MainViewModel) {
     if (!model.explaining) return
     AlertDialog(
         model::explained,
-        { TextButton({ model.explained(); ask.launch(LOCATION) }) { Text("Continuer") } },
-        dismissButton = { TextButton(model::explained) { Text("Non merci") } },
-        title = { Text("Reconnaître le magasin ?") },
+        { TextButton({ model.explained(); ask.launch(LOCATION) }) { Text(stringResource(R.string.go_on)) } },
+        dismissButton = { TextButton(model::explained) { Text(stringResource(R.string.no_thanks)) } },
+        title = { Text(stringResource(R.string.location_title)) },
         text = {
-            Text(
-                "Au moment d'un achat, l'application peut utiliser votre position précise pour noter le magasin et afficher son logo. " +
-                    "Les autres membres voient le magasin, jamais votre position. Vous pouvez aussi choisir le magasin à la main.",
-            )
+            Text(stringResource(R.string.location_text))
         },
     )
 }
@@ -197,26 +196,26 @@ fun StorePicker(model: MainViewModel, item: Item, close: () -> Unit) {
     }
 
     BackHandler(onBack = close)
-    Page(model, "Magasin de « ${item.name} »", close) { padding ->
+    Page(model, stringResource(R.string.store_of, item.name), close) { padding ->
         Column(Modifier.padding(padding).imePadding()) {
             if (same.isNotEmpty()) Extend(same.size, item, extend) { extend = it }
             if (writing) return@Column Written(typed) { choose(it) }
             OutlinedTextField(
                 typed, { typed = it.take(80) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Enseigne ou commune") }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) }, singleLine = true,
+                placeholder = { Text(stringResource(R.string.search_store)) }, leadingIcon = { Icon(painterResource(R.drawable.ic_search), null) }, singleLine = true,
             )
             // Sans recherche : à proximité, puis les magasins où le foyer est déjà allé
             val known = if (typed.isBlank()) all.filter { it.store != null }.sortedByDescending { it.boughtAt }.map { it.store!! }.distinctBy { it.title }.take(20)
             else emptyList()
             LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
-                if (typed.isBlank() && found.isNotEmpty()) item { SectionTitle("À proximité") }
+                if (typed.isBlank() && found.isNotEmpty()) item { SectionTitle(stringResource(R.string.nearby)) }
                 items(found) { StoreRow(it) { choose(it) } }
-                if (known.isNotEmpty()) item { SectionTitle("Vos magasins") }
+                if (known.isNotEmpty()) item { SectionTitle(stringResource(R.string.your_stores)) }
                 items(known) { StoreRow(it) { choose(it) } }
                 item {
                     Column(Modifier.padding(8.dp)) {
-                        TextButton({ writing = true }) { Text("Saisir un autre magasin") }
-                        if (item.store != null) TextButton({ choose(null) }) { Text("Magasin non précisé") }
+                        TextButton({ writing = true }) { Text(stringResource(R.string.other_store)) }
+                        if (item.store != null) TextButton({ choose(null) }) { Text(stringResource(R.string.store_unknown)) }
                     }
                 }
             }
@@ -230,8 +229,7 @@ private fun Extend(count: Int, item: Item, on: Boolean, change: (Boolean) -> Uni
     Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
 ) {
     Checkbox(on, null)
-    val others = if (count == 1) "à l'autre article acheté" else "aux $count autres articles achetés"
-    Text("Appliquer aussi $others par ${item.buyerName ?: "la même personne"} ce jour-là")
+    Text(pluralStringResource(R.plurals.extend, count, count, item.buyerName ?: stringResource(R.string.same_person)))
 }
 
 /** Un magasin absent du répertoire (MAG-7). */
@@ -241,11 +239,11 @@ private fun ColumnScope.Written(start: String, done: (Shop) -> Unit) {
     var commune by rememberSaveable { mutableStateOf("") }
     val words = KeyboardOptions(KeyboardCapitalization.Words)
     Column(Modifier.weight(1f).padding(16.dp), Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Nom du magasin") }, singleLine = true, keyboardOptions = words)
-        OutlinedTextField(commune, { commune = it.take(80) }, Modifier.fillMaxWidth(), label = { Text("Commune") }, singleLine = true, keyboardOptions = words)
+        OutlinedTextField(name, { name = it.take(80) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.store_name)) }, singleLine = true, keyboardOptions = words)
+        OutlinedTextField(commune, { commune = it.take(80) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.commune)) }, singleLine = true, keyboardOptions = words)
         Button(
             { done(Shop(name = name.trim(), commune = commune.trim())) }, Modifier.fillMaxWidth().heightIn(52.dp),
             name.isNotBlank() && commune.isNotBlank(),
-        ) { Text("Enregistrer") }
+        ) { Text(stringResource(R.string.save)) }
     }
 }
