@@ -12,7 +12,7 @@ export function Home({ household }: { household: Household }) {
   const [creating, setCreating] = useState(false);
   const active = lists(state).filter((l) => l.archivedAt === null);
   return (
-    <Page title={household.name} actions={<>
+    <Page title={t("homeTitle", { name: household.name })} home actions={<>
       <IconButton icon="history" label={t("history")} onClick={() => go("/historique")} />
       <Menu label={t("otherScreens")} actions={[[t("household"), () => go("/foyer")], [t("settings"), () => go("/reglages")]]} />
     </>}>

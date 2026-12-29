@@ -58,15 +58,16 @@ export function usePath() {
 
 // Ossature
 
-export function Page({ title, back, actions, children }: { title: string; back?: () => void; actions?: ReactNode; children: ReactNode }) {
-  const name = `${title} – ${t("appName")}`;
+/** `home` : le titre contient déjà le nom de l'application, et passe à la ligne plutôt que d'être coupé. */
+export function Page({ title, home = false, back, actions, children }: { title: string; home?: boolean; back?: () => void; actions?: ReactNode; children: ReactNode }) {
+  const name = home ? title : `${title} – ${t("appName")}`;
   useEffect(() => { document.title = name; }, [name]);
   return (
     <>
       <header>
         <div className="bar">
           {back && <IconButton icon="back" label={t("back")} onClick={back} />}
-          <h1>{title}</h1>
+          <h1 className={home ? "home" : undefined}>{title}</h1>
           {actions}
         </div>
         <OfflineBand />

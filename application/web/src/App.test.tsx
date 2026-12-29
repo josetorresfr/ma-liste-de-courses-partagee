@@ -162,6 +162,7 @@ test("la langue se choisit avant la connexion", async () => {
 test("la langue choisie est gardée avec le compte, et s'affiche tout de suite", async () => {
   await open();
   await click("Autres écrans");
+  screen.getByRole("heading", { name: "Ma liste de courses - Foyer Maison" });
   fireEvent.click(await screen.findByRole("menuitem", { name: "Réglages" }));
   await click("English");
   await screen.findByRole("heading", { name: "Settings" });

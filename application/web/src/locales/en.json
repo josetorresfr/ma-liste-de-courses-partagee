@@ -1,5 +1,6 @@
 {
   "appName": "My shopping list",
+  "homeTitle": "My shopping list - {{name}} household",
   "language": "Language",
   "tagline": "Your household's lists, up to date everywhere.",
   "sessionEnded": "Your session has ended. Sign in again: your pending changes are kept.",
