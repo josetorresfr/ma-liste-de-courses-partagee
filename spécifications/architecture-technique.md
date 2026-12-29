@@ -311,6 +311,7 @@ ma-liste-de-courses-partagee/
 │   └── tests/          essais de bout en bout, exemples communs
 ├── deploy/             compose.yaml, déploiement, sauvegarde
 ├── publier-images.ps1  images vers Docker Hub
+├── VERSION             numéro de version des images
 └── spécifications/
 ```
 

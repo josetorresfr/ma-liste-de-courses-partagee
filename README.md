@@ -24,9 +24,11 @@ Des listes de courses communes à un foyer, sur téléphone Android et dans un n
 
 `publier-images.ps1` teste, construit puis publie `listecourses-api` et `listecourses-web`. Il demande Docker Desktop, Node.js 24 et Git pour Windows, tous les changements enregistrés dans Git, et `docker login` fait une fois.
 
+Le numéro de version est dans le fichier `VERSION`. Une version publiée ne change plus : pour en publier une nouvelle, changez ce numéro, faites un commit, puis lancez le script.
+
 ```powershell
-.\publier-images.ps1 1.0.0 -Essai   # teste et construit, ne publie rien
-.\publier-images.ps1 1.0.0
+.\publier-images.ps1 -Essai   # teste et construit, ne publie rien
+.\publier-images.ps1
 ```
 
 Docker Hub rend un nouveau dépôt **public** par défaut. Les images contiennent les logos des enseignes, qui sont des marques déposées : pour un usage privé, créez d'abord les deux dépôts en privé. `deploy/compose.yaml` construit toujours les images sur place et n'utilise pas celles de Docker Hub.

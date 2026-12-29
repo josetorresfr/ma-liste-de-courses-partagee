@@ -3,6 +3,9 @@
   Construit les deux images du serveur (API et site) et les publie sur Docker Hub.
 
 .DESCRIPTION
+  Le numéro de version est lu dans le fichier VERSION, à côté de ce script. Pour publier une nouvelle version :
+  changer ce numéro, faire un commit, lancer le script.
+
   Avant : enregistrer les changements dans Git, et se connecter une fois sur ce PC avec « docker login ».
   Demande Docker Desktop, Node.js 24 et Git pour Windows.
 
@@ -13,15 +16,12 @@
   plus : le script refuse un numéro déjà pris. Les images ne contiennent ni mot de passe ni clé.
 
 .EXAMPLE
-  .\publier-images.ps1 1.0.0 -Essai    teste et construit, ne publie rien
-  .\publier-images.ps1 1.0.0
-  .\publier-images.ps1 1.0.0 -Plateformes linux/amd64,linux/arm64
+  .\publier-images.ps1 -Essai    teste et construit, ne publie rien
+  .\publier-images.ps1
+  .\publier-images.ps1 -Plateformes linux/amd64,linux/arm64
 #>
-[CmdletBinding()]
+[CmdletBinding(PositionalBinding = $false)]
 param(
-    [Parameter(Mandatory, Position = 0)]
-    [ValidatePattern('^\d+\.\d+\.\d+$')]
-    [string]$Version,
     [ValidatePattern('^[a-z0-9]+$')]
     [string]$Compte = 'josetorrescourriel',
     [ValidateSet('linux/amd64', 'linux/arm64')]
@@ -30,6 +30,11 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$versionFile = Join-Path $PSScriptRoot 'VERSION'
+if (-not (Test-Path -LiteralPath $versionFile)) { throw 'Le fichier VERSION est introuvable : créez-le avec un numéro comme 1.0.0.' }
+$Version = "$(Get-Content -LiteralPath $versionFile -Raw)".Trim()
+if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw "Le fichier VERSION doit contenir un seul numéro comme 1.0.0, et non « $Version »." }
+
 $images = @(
     @{ Nom = "$Compte/listecourses-api"; Fichier = 'application/server/Dockerfile' },
     @{ Nom = "$Compte/listecourses-web"; Fichier = 'application/edge/Dockerfile' }
@@ -58,7 +63,7 @@ try {
         Write-Warning 'Des changements ne sont pas enregistrés dans Git : une vraie publication s''arrêterait ici.'
     }
     foreach ($image in $images) {
-        if (Test-Published "$($image.Nom):$Version") { throw "$($image.Nom):$Version est déjà publiée : choisissez un autre numéro." }
+        if (Test-Published "$($image.Nom):$Version") { throw "$($image.Nom):$Version est déjà publiée : changez le numéro dans le fichier VERSION, puis faites un commit." }
     }
 
     Write-Host '>> Tests du site'
