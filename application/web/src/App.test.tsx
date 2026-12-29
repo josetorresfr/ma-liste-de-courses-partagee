@@ -193,3 +193,16 @@ test("un simple membre ne voit pas la mention d'administrateur", async () => {
   await screen.findByRole("heading", { name: "Réglages" });
   expect(screen.queryByText(/Administrateur/)).toBeNull();
 });
+
+test("un code d'invitation se saisit en 4 chiffres, espaces compris", async () => {
+  server.household = null;
+  await open();
+  const field = await screen.findByLabelText<HTMLInputElement>("Code d'invitation");
+  const join = screen.getByRole<HTMLButtonElement>("button", { name: "Rejoindre le foyer" });
+  fireEvent.change(field, { target: { value: "04 2" } });
+  expect(join.disabled).toBe(true);
+  fireEvent.change(field, { target: { value: "04 27" } });
+  expect(field.value).toBe("0427");
+  fireEvent.click(join);
+  await waitFor(() => expect(server.calls).toContain("POST /household/join"));
+});

@@ -18,6 +18,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 const val MAX_NAME = 50
+/** Chiffres d'un code d'invitation (FOY-2). */
+const val CODE_LENGTH = 4
 const val MAX_ITEM = 100
 const val MAX_QUANTITY = 20
 const val MAX_NOTE = 200

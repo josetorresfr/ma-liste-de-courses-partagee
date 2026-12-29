@@ -40,6 +40,9 @@ class User(Base):
     notify_lists: Mapped[bool] = mapped_column(server_default="true")
     notify_items: Mapped[bool] = mapped_column(server_default="true")
     notify_purchases: Mapped[bool] = mapped_column(server_default="true")
+    #: codes d'invitation refusés depuis `join_failed_at`, le premier de l'heure en cours
+    join_failures: Mapped[int] = mapped_column(server_default="0")
+    join_failed_at: Mapped[datetime | None]
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 
@@ -67,11 +70,11 @@ class Member(Base):
 
 
 class Invitation(Base):
-    """Seule l'empreinte du code est conservée."""
+    """Un code utilisé garde sa ligne jusqu'à son expiration : il n'est pas redonné pendant ce temps."""
 
     __tablename__ = "invitations"
 
-    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    code: Mapped[str] = mapped_column(String(4), primary_key=True)
     household_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("households.id", ondelete="CASCADE"), index=True
     )

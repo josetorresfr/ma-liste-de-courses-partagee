@@ -4,7 +4,7 @@ import { History, Home } from "./Home";
 import { HouseholdPage, LanguageChoice, Settings } from "./Household";
 import { t } from "./i18n";
 import { ListPage } from "./List";
-import { MAX_NAME } from "./texts";
+import { CODE_LENGTH, MAX_NAME } from "./texts";
 import { AskName, Empty, Field, go, Page, Toaster, usePath, useWork } from "./ui";
 
 export function App() {
@@ -74,11 +74,11 @@ function Join() {
       <p>{t("enterCode")}</p>
       <form onSubmit={(e) => {
         e.preventDefault();
-        if (code.trim()) void work(() => online("POST", "/household/join", { code: code.trim() }));
+        if (code.length === CODE_LENGTH) void work(() => online("POST", "/household/join", { code }));
       }}>
-        <Field label={t("invitationCode")} value={code} change={setCode} max={40} />
+        <Field label={t("invitationCode")} value={code} digits max={40} change={(text) => setCode(text.replace(/\D/g, "").slice(0, CODE_LENGTH))} />
         {error}
-        <button className="primary" disabled={!code.trim() || busy}>{t("joinHousehold")}</button>
+        <button className="primary" disabled={code.length !== CODE_LENGTH || busy}>{t("joinHousehold")}</button>
       </form>
       <hr />
       <p>{t("firstPerson")}</p>

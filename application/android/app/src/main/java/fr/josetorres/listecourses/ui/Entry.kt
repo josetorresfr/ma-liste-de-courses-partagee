@@ -35,9 +35,10 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import fr.josetorres.listecourses.CODE_LENGTH
 import fr.josetorres.listecourses.MAX_NAME
 import fr.josetorres.listecourses.MainViewModel
 import fr.josetorres.listecourses.R
@@ -73,7 +74,7 @@ fun SignInScreen(model: MainViewModel, ended: Boolean) {
 fun JoinScreen(model: MainViewModel) {
     var code by rememberSaveable { mutableStateOf("") }
     var naming by rememberSaveable { mutableStateOf(false) }
-    fun join() = model.online("POST", "/household/join", JSONObject().put("code", code.trim()))
+    fun join() = model.online("POST", "/household/join", JSONObject().put("code", code))
     Centered {
         val me = model.me
         Text(if (me == null) stringResource(R.string.welcome) else stringResource(R.string.welcome_name, me.name), style = MaterialTheme.typography.headlineMedium)
@@ -84,12 +85,12 @@ fun JoinScreen(model: MainViewModel) {
         } else {
             Text(stringResource(R.string.enter_code), textAlign = TextAlign.Center)
             OutlinedTextField(
-                code, { code = it.take(40) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.invitation_code)) }, singleLine = true,
-                keyboardOptions = KeyboardOptions(KeyboardCapitalization.Characters, false, imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { if (code.isNotBlank()) join() }),
+                code, { text -> code = text.filter { it in '0'..'9' }.take(CODE_LENGTH) }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.invitation_code)) }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { if (code.length == CODE_LENGTH) join() }),
             )
             ErrorText(model.error)
-            Button(::join, Modifier.fillMaxWidth().heightIn(52.dp), code.isNotBlank() && !model.busy) { Text(stringResource(R.string.join_household)) }
+            Button(::join, Modifier.fillMaxWidth().heightIn(52.dp), code.length == CODE_LENGTH && !model.busy) { Text(stringResource(R.string.join_household)) }
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             Text(stringResource(R.string.first_person), textAlign = TextAlign.Center)
             OutlinedButton({ naming = true }, Modifier.fillMaxWidth().heightIn(52.dp), !model.busy) { Text(stringResource(R.string.create_household)) }

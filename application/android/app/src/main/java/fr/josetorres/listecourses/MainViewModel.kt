@@ -18,6 +18,7 @@ import java.io.IOException
 
 private val MESSAGES = mapOf(
     "INVITATION_INVALID" to R.string.error_invitation_invalid,
+    "TOO_MANY_ATTEMPTS" to R.string.error_too_many_attempts,
     "ALREADY_IN_HOUSEHOLD" to R.string.error_already_in_household,
     "HOUSEHOLDS_CLOSED" to R.string.error_households_closed,
     "ADMINISTRATOR_MUST_STAY" to R.string.error_administrator_must_stay,

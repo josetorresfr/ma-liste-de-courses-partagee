@@ -121,7 +121,7 @@
     <string name="remove_member">Remove from the household</string>
     <string name="invite">Invite someone</string>
     <string name="invite_administrator">The household administrator invites new members.</string>
-    <string name="invitation_message">Join our shopping list: open “My shopping list” and enter the code %1$s. It is valid for 7 days, for one person only.</string>
+    <string name="invitation_message">Join our shopping list: open “My shopping list” and enter the code %1$s. It is valid for one hour, for one person only.</string>
     <string name="send_invitation">Send the invitation</string>
     <string name="leave">Leave the household</string>
     <string name="rename_household">Rename the household</string>
@@ -174,6 +174,7 @@
     <string name="error_offline">The server is not answering. Check your Internet connection.</string>
     <string name="error_sign_in">Sign-in failed. Try again.</string>
     <string name="error_invitation_invalid">This code is wrong, expired or already used.</string>
+    <string name="error_too_many_attempts">Too many requests. Try again in an hour.</string>
     <string name="error_already_in_household">You already belong to a household.</string>
     <string name="error_households_closed">Creating households is closed. Ask for an invitation code.</string>
     <string name="error_administrator_must_stay">First make someone else administrator.</string>

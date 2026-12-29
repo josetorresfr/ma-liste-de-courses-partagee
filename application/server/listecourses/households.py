@@ -1,32 +1,28 @@
 """Les règles du foyer. Un changement verrouille d'abord la personne, puis le foyer : deux demandes
 simultanées passent l'une après l'autre."""
 
-import hashlib
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from .db import Household, Invitation, Item, Member, User
 from .errors import ApiError
 
-INVITATION_DAYS = 7
-#: sans 0, O, 1, I ni L, faciles à confondre
-ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-CODE_LENGTH = 10
+INVITATION_LIFE = timedelta(hours=1)
+CODE_LENGTH = 4
+#: un code court se devine : peu de codes à la fois, et peu d'essais par personne et par heure
+MAX_INVITATIONS = 10
+MAX_FAILURES = 5
 #: canal PostgreSQL des changements, écouté par live.py
 CHANNEL = "households"
 
 
 def now() -> datetime:
     return datetime.now(UTC)
-
-
-def _hash(code: str) -> str:
-    """Les espaces, les tirets et les minuscules saisis par la personne sont sans importance."""
-    return hashlib.sha256("".join(c for c in code.upper() if c.isalnum()).encode()).hexdigest()
 
 
 def next_revision(db: Session, household: Household) -> int:
@@ -84,18 +80,37 @@ def create(db: Session, user: User, name: str, allowed: bool) -> Household:
 
 def invite(db: Session, user: User) -> tuple[str, datetime]:
     household = administered(db, user)
-    code = "".join(secrets.choice(ALPHABET) for _ in range(CODE_LENGTH))
-    expires_at = now() + timedelta(days=INVITATION_DAYS)
-    db.add(Invitation(code_hash=_hash(code), household_id=household.id, expires_at=expires_at))
-    return code, expires_at
+    at = now()
+    recent = select(func.count()).where(Invitation.household_id == household.id, Invitation.expires_at > at)
+    if db.scalar(recent) >= MAX_INVITATIONS:
+        raise ApiError(403, "TOO_MANY_ATTEMPTS")
+    values = {"household_id": household.id, "expires_at": at + INVITATION_LIFE, "used_at": None}
+    while True:
+        code = f"{secrets.randbelow(10**CODE_LENGTH):0{CODE_LENGTH}}"
+        # Un code encore valable, même utilisé, n'est pas redonné : on en tire un autre
+        given = insert(Invitation).values(code=code, **values)
+        given = given.on_conflict_do_update(
+            index_elements=[Invitation.code], set_=values, where=Invitation.expires_at <= at
+        )
+        if db.scalar(given.returning(Invitation.code)):
+            return code, at + INVITATION_LIFE
 
 
 def join(db: Session, user: User, code: str) -> Household:
     if lock(db, user):
         raise ApiError(409, "ALREADY_IN_HOUSEHOLD")
-    invitation = db.scalar(select(Invitation).where(Invitation.code_hash == _hash(code)).with_for_update())
+    if user.join_failed_at is None or user.join_failed_at <= now() - INVITATION_LIFE:
+        user.join_failures, user.join_failed_at = 0, None
+    if user.join_failures >= MAX_FAILURES:
+        raise ApiError(403, "TOO_MANY_ATTEMPTS")
+    # Les espaces et les tirets saisis par la personne sont sans importance
+    digits = "".join(c for c in code if c.isalnum())
+    invitation = db.scalar(select(Invitation).where(Invitation.code == digits).with_for_update())
     # La même réponse dans tous les cas : elle ne dit pas si un code a existé
     if invitation is None or invitation.used_at or invitation.expires_at <= now():
+        user.join_failures += 1
+        user.join_failed_at = user.join_failed_at or now()
+        db.commit()  # l'erreur annulerait le compte des essais
         raise ApiError(404, "INVITATION_INVALID")
     invitation.used_at = now()
     db.add(Member(user_id=user.id, household_id=invitation.household_id))
