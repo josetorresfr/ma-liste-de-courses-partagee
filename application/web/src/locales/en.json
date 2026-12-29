@@ -166,6 +166,7 @@
   "alertsTitle": "Follow the household's shopping?",
   "alertsText": "A notification can tell you that a member created a list, added an item or bought something. Each type can be turned off in the settings. Their text is encrypted all the way to this browser.",
   "installAndroid": "Install the Android application",
+  "installAndroidHint": "Direct download, for Android 10 or later",
   "deleteAccount": "Delete my account",
   "version": "Version {{version}}",
   "licences": "Licences",

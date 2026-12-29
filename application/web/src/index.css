@@ -44,8 +44,15 @@ button:disabled { opacity: 0.5; cursor: default; }
 .outlined { border: 1px solid var(--muted); color: var(--brand); }
 .text { padding-inline: 0.75rem; color: var(--brand); }
 .danger { color: var(--danger); }
+.download {
+  display: flex; min-height: 4rem; padding: 0.75rem 1.25rem; border: 1px solid var(--line); border-radius: 1rem;
+  align-items: center; gap: 1rem; background: var(--card); color: var(--ink); text-decoration: none; touch-action: manipulation;
+}
+.download svg { flex: none; width: 2rem; height: 2rem; }
+.download .words span { color: var(--muted); font-size: 0.9375rem; }
 @media (hover: hover) {
   .icon-button:hover, .outlined:hover, .text:hover, .row:hover, button.toggle:hover, .store:hover, [role="menuitem"]:hover { background: color-mix(in srgb, var(--brand) 12%, transparent); }
+  .download:hover { background: color-mix(in srgb, var(--brand) 12%, var(--card)); }
   .primary:hover:enabled { background: color-mix(in srgb, var(--brand) 88%, var(--ink)); }
 }
 

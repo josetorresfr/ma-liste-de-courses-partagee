@@ -166,6 +166,7 @@
   "alertsTitle": "Suivre les courses du foyer ?",
   "alertsText": "Une notification peut vous dire qu'un membre a créé une liste, ajouté un article ou fait un achat. Chaque type se coupe dans les réglages. Leur texte est chiffré jusqu'à ce navigateur.",
   "installAndroid": "Installer l'application Android",
+  "installAndroidHint": "Téléchargement direct, pour Android 10 ou plus récent",
   "deleteAccount": "Supprimer mon compte",
   "version": "Version {{version}}",
   "licences": "Licences",
