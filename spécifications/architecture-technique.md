@@ -312,6 +312,7 @@ ma-liste-de-courses-partagee/
 ├── deploy/             compose.yaml, déploiement, sauvegarde
 ├── publier-images.ps1  images vers Docker Hub
 ├── VERSION             numéro de version des images
+├── VERSION_APK         numéro de version de l’application Android
 └── spécifications/
 ```
 

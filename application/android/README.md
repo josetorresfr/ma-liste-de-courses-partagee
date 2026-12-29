@@ -41,7 +41,7 @@ Une application ne se met à jour qu'avec une version signée par la même clé.
 
 1. Créez la clé une seule fois, hors de ce dossier : `keytool -genkeypair -v -keystore listecourses.keystore -alias listecourses -keyalg RSA -keysize 4096 -validity 10000`.
 2. Décrivez-la dans `keystore.properties`, que Git ignore : `storeFile`, `storePassword`, `keyAlias`, `keyPassword`.
-3. Augmentez `versionCode` et `versionName` dans `app/build.gradle.kts`, puis lancez `./gradlew testDebugUnitTest assembleRelease`.
+3. Augmentez le numéro du fichier `VERSION_APK`, à la racine du dépôt (`0.2` ou `0.2.1`) : le `versionCode` en est calculé. Puis lancez `./gradlew testDebugUnitTest assembleRelease`.
 
 ## Ajouter un logo
 

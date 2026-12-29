@@ -14,6 +14,13 @@ val serverUrl: String = providers.gradleProperty("serverUrl").orNull
         ?.let { file -> Properties().apply { file.inputStream().use(::load) }.getProperty("server.url") }
     ?: ""
 
+/** Version de l'application, lue dans VERSION_APK à la racine du dépôt : 0.2 ou 0.2.1. */
+val apkVersion: String = providers.fileContents(rootProject.layout.projectDirectory.file("../../VERSION_APK")).asText.get().trim()
+    .also { check(Regex("""\d+\.\d{1,2}(\.\d{1,2})?""").matches(it)) { "VERSION_APK doit contenir un numéro comme 0.2 ou 0.2.1, et non « $it »." } }
+
+/** Android ne compare que ce nombre : 0.2 donne 200, 0.2.1 donne 201, 1.0 donne 10000. */
+val apkVersionCode: Int = apkVersion.split(".").map(String::toInt).let { it[0] * 10_000 + it[1] * 100 + (it.getOrNull(2) ?: 0) }
+
 android {
     namespace = "fr.josetorres.listecourses"
     compileSdk = 37
@@ -22,8 +29,8 @@ android {
         applicationId = "fr.josetorres.listecourses"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = apkVersionCode
+        versionName = apkVersion
         // Adresse de retour après la connexion, connue de Keycloak : la même pour toutes les variantes
         manifestPlaceholders["appAuthRedirectScheme"] = "fr.josetorres.listecourses"
     }
