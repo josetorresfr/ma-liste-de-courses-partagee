@@ -38,7 +38,7 @@ Le site donne les mêmes listes que l'application, avec le même compte. Sa page
 
 ```bash
 mkdir -p deploy/apk
-cp application/android/app/build/outputs/apk/trial/app-trial.apk deploy/apk/ma-liste-de-courses.apk
+cp application/android/app/build/outputs/apk/release/app-release.apk deploy/apk/ma-liste-de-courses.apk
 ```
 
 Un `.env` créé avant le site doit recevoir `WEB_CLIENT_SECRET` (`openssl rand -hex 24`) et `COOKIE_SECRET` (`openssl rand -hex 16`, soit 32 caractères). La mise à jour demande aussi `KEYCLOAK_ADMIN_PASSWORD`, pour créer le client `listecourses-web`.
